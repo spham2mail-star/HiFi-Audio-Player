@@ -1,0 +1,548 @@
+/*
+ * Mini MP3 Player
+ * ESP32 DevKit V1 + built-in DAC (GPIO25 = L, GPIO26 = R) + SSD1306 OLED
+ * + analog joystick with click + microSD module.
+ *
+ * Libraries (Arduino IDE, ESP32 core 3.x):
+ *   - arduino-audio-tools  https://github.com/pschatzmann/arduino-audio-tools
+ *   - arduino-libhelix     https://github.com/pschatzmann/arduino-libhelix
+ *   - Adafruit SSD1306 + Adafruit GFX (Library Manager)
+ * Tools > Partition Scheme: "Huge APP (3MB No OTA)".
+ *
+ * Controls
+ *   Library:     up/down scroll, click = play, right = Now Playing
+ *   Now Playing: up/down volume, click = pause/resume, right = next,
+ *                hold click = previous track, left = back to Library
+ */
+
+#include <Arduino.h>
+#include <SPI.h>
+#include <SD.h>
+#include <Wire.h>
+#include <Adafruit_GFX.h>
+#include <Adafruit_SSD1306.h>
+#include <vector>
+#include <algorithm>
+
+#include "AudioTools.h"
+#include "AudioTools/AudioCodecs/CodecMP3Helix.h"
+
+// ---------------- Pins (see plan doc) ----------------
+#define DAC_L      25
+#define DAC_R      26
+#define OLED_SDA   21
+#define OLED_SCL   22
+#define SD_SCK     18
+#define SD_MISO    19
+#define SD_MOSI    23
+#define SD_CS      33
+#define JOY_X      35
+#define JOY_Y      34
+#define JOY_SW     27
+
+// ---------------- Tuning ----------------
+// Flip these if the joystick is mounted rotated in the case.
+#define JOY_SWAP_XY   false
+#define JOY_INVERT_X  false
+#define JOY_INVERT_Y  true     // KY-023: pushing "up" usually reads low
+
+const int   JOY_LOW        = 800;    // below = pushed one way
+const int   JOY_HIGH       = 3300;   // above = pushed the other way
+const int   REPEAT_DELAY   = 400;    // ms before auto-repeat when held
+const int   REPEAT_RATE    = 120;    // ms between repeats
+const int   LONG_PRESS_MS  = 600;
+const float VOLUME_START   = 0.25f;  // IEM-safe start; hardware R1 sets the ceiling
+const float VOLUME_STEP    = 0.05f;
+const float VOLUME_MAX     = 1.0f;
+const size_t MAX_TRACKS    = 300;
+
+// ---------------- Track list ----------------
+struct Track {
+  String path;
+  String title;
+  String artist;
+  String album;
+};
+std::vector<Track> tracks;
+
+// ---------------- ID3 tag reader (v2.3/2.4 + v1 fallback) ----------------
+static uint32_t synchsafe(const uint8_t *b) {
+  return ((uint32_t)(b[0] & 0x7F) << 21) | ((uint32_t)(b[1] & 0x7F) << 14) |
+         ((uint32_t)(b[2] & 0x7F) << 7) | (uint32_t)(b[3] & 0x7F);
+}
+
+// Converts an ID3 text frame body to plain ASCII ('?' for anything else).
+static String id3Text(const uint8_t *data, size_t len) {
+  if (len < 2) return "";
+  uint8_t enc = data[0];
+  String out;
+  size_t i = 1;
+  if (enc == 1 || enc == 2) {  // UTF-16 (with BOM) or UTF-16BE
+    bool bigEndian = (enc == 2);
+    if (enc == 1 && len >= 3) {
+      bigEndian = (data[1] == 0xFE && data[2] == 0xFF);
+      i = 3;
+    }
+    for (; i + 1 < len; i += 2) {
+      uint16_t c = bigEndian ? (data[i] << 8) | data[i + 1] : (data[i + 1] << 8) | data[i];
+      if (c == 0) break;
+      out += (c >= 32 && c < 127) ? (char)c : '?';
+    }
+  } else {  // ISO-8859-1 or UTF-8
+    for (; i < len; i++) {
+      uint8_t c = data[i];
+      if (c == 0) break;
+      if (enc == 3 && (c & 0xC0) == 0x80) continue;  // skip UTF-8 continuation bytes
+      out += (c >= 32 && c < 127) ? (char)c : '?';
+    }
+  }
+  out.trim();
+  return out;
+}
+
+static void readId3(File &f, Track &t) {
+  uint8_t hdr[10];
+  f.seek(0);
+  if (f.read(hdr, 10) == 10 && memcmp(hdr, "ID3", 3) == 0) {
+    uint8_t ver = hdr[3];
+    uint32_t tagEnd = 10 + synchsafe(hdr + 6);
+    uint32_t pos = 10;
+    if (hdr[5] & 0x40) {  // extended header
+      uint8_t e[4];
+      f.read(e, 4);
+      pos += (ver == 4) ? synchsafe(e) : (4 + ((e[0] << 24) | (e[1] << 16) | (e[2] << 8) | e[3]));
+    }
+    uint8_t buf[96];
+    while (pos + 10 < tagEnd) {
+      f.seek(pos);
+      uint8_t fh[10];
+      if (f.read(fh, 10) != 10 || fh[0] == 0) break;  // padding
+      uint32_t size = (ver == 4) ? synchsafe(fh + 4)
+                                 : ((uint32_t)fh[4] << 24) | (fh[5] << 16) | (fh[6] << 8) | fh[7];
+      if (size == 0 || pos + 10 + size > tagEnd) break;
+      String *dst = nullptr;
+      if (!memcmp(fh, "TIT2", 4)) dst = &t.title;
+      else if (!memcmp(fh, "TPE1", 4)) dst = &t.artist;
+      else if (!memcmp(fh, "TALB", 4)) dst = &t.album;
+      if (dst) {
+        size_t n = min((size_t)size, sizeof(buf));
+        f.read(buf, n);
+        *dst = id3Text(buf, n);
+      }
+      if (t.title.length() && t.artist.length() && t.album.length()) break;
+      pos += 10 + size;
+    }
+  }
+  // ID3v1 fallback for anything still missing
+  if ((!t.title.length() || !t.artist.length() || !t.album.length()) && f.size() > 128) {
+    uint8_t v1[128];
+    f.seek(f.size() - 128);
+    if (f.read(v1, 128) == 128 && memcmp(v1, "TAG", 3) == 0) {
+      auto field = [&](int off) {
+        char s[31];
+        memcpy(s, v1 + off, 30);
+        s[30] = 0;
+        String r(s);
+        r.trim();
+        return r;
+      };
+      if (!t.title.length()) t.title = field(3);
+      if (!t.artist.length()) t.artist = field(33);
+      if (!t.album.length()) t.album = field(63);
+    }
+  }
+  f.seek(0);
+}
+
+static void scanTracks() {
+  tracks.clear();
+  File root = SD.open("/");
+  if (!root) return;
+  File f;
+  while ((f = root.openNextFile()) && tracks.size() < MAX_TRACKS) {
+    String name = f.name();
+    int slash = name.lastIndexOf('/');
+    if (slash >= 0) name = name.substring(slash + 1);
+    String lower = name;
+    lower.toLowerCase();
+    if (!f.isDirectory() && !name.startsWith(".") && lower.endsWith(".mp3")) {
+      Track t;
+      t.path = "/" + name;
+      readId3(f, t);
+      if (!t.title.length()) t.title = name.substring(0, name.length() - 4);
+      if (!t.artist.length()) t.artist = "Unknown artist";
+      if (!t.album.length()) t.album = "Unknown album";
+      tracks.push_back(t);
+    }
+    f.close();
+  }
+  root.close();
+  std::sort(tracks.begin(), tracks.end(), [](const Track &a, const Track &b) {
+    return strcasecmp(a.title.c_str(), b.title.c_str()) < 0;
+  });
+}
+
+// ---------------- Audio source over our track list ----------------
+class TrackSource : public AudioSource {
+ public:
+  bool begin() override { return true; }
+
+  Stream *selectStream(int index) override {
+    if (tracks.empty()) return nullptr;
+    int n = tracks.size();
+    idx = ((index % n) + n) % n;
+    if (file) file.close();
+    file = SD.open(tracks[idx].path.c_str());
+    if (!file) return nullptr;
+    readStart();
+    return &file;
+  }
+
+  Stream *nextStream(int offset) override { return selectStream(idx + offset); }
+
+  Stream *selectStream(const char *path) override {
+    for (size_t i = 0; i < tracks.size(); i++)
+      if (tracks[i].path == path) return selectStream((int)i);
+    return nullptr;
+  }
+
+  int index() override { return idx; }
+  const char *toStr() override { return tracks.empty() ? "" : tracks[idx].path.c_str(); }
+
+  // 0..1 position in the current file, for the progress bar
+  float progress() {
+    if (!file || file.size() <= dataStart) return 0;
+    float done = (float)file.position() - (float)dataStart;
+    return done / (float)(file.size() - dataStart);
+  }
+
+ private:
+  File file;
+  int idx = 0;
+  uint32_t dataStart = 0;
+
+  void readStart() {  // skip ID3v2 so the progress bar starts at 0
+    uint8_t h[10];
+    dataStart = 0;
+    if (file.read(h, 10) == 10 && memcmp(h, "ID3", 3) == 0) dataStart = 10 + synchsafe(h + 6);
+    file.seek(0);
+  }
+};
+
+TrackSource source;
+AnalogAudioStream dacOut;
+MP3DecoderHelix mp3;
+AudioPlayer player(source, dacOut, mp3);
+SemaphoreHandle_t audioLock;
+
+// Audio runs in its own task so OLED redraws never starve the DAC.
+void audioTask(void *) {
+  for (;;) {
+    xSemaphoreTake(audioLock, portMAX_DELAY);
+    size_t n = player.copy();
+    xSemaphoreGive(audioLock);
+    if (n == 0) vTaskDelay(1);
+  }
+}
+
+// Ramp the DAC from 0 V to mid-rail slowly so the coupling caps charge without a thump.
+void softStartDac() {
+  for (int v = 0; v <= 128; v++) {
+    dacWrite(DAC_L, v);
+    dacWrite(DAC_R, v);
+    delay(6);
+  }
+  dacDisable(DAC_L);
+  dacDisable(DAC_R);
+}
+
+// ---------------- Display ----------------
+Adafruit_SSD1306 display(128, 64, &Wire, -1);
+bool haveDisplay = false;
+
+enum Screen { LIBRARY, NOW_PLAYING };
+Screen screen = LIBRARY;
+int cursor = 0;
+int listTop = 0;
+const int LIST_ROWS = 6;
+float volume = VOLUME_START;
+uint32_t volumeShownUntil = 0;
+uint32_t marqueeStart = 0;
+bool playing = false;
+bool needRedraw = true;
+
+static void drawClipped(const String &s, int x, int y, int maxChars, bool scroll) {
+  if ((int)s.length() <= maxChars || !scroll) {
+    display.setCursor(x, y);
+    display.print(s.substring(0, maxChars));
+    return;
+  }
+  // simple marquee: pause, scroll, pause
+  int extra = s.length() - maxChars;
+  int step = ((millis() - marqueeStart) / 250) % (extra + 8);
+  int off = constrain(step - 4, 0, extra);
+  display.setCursor(x, y);
+  display.print(s.substring(off, off + maxChars));
+}
+
+static void drawVolumeBar(int y) {
+  display.setCursor(0, y);
+  display.print("Vol");
+  int w = 100;
+  display.drawRect(24, y, w, 7, SSD1306_WHITE);
+  display.fillRect(24, y, (int)(w * volume / VOLUME_MAX), 7, SSD1306_WHITE);
+}
+
+void drawLibrary() {
+  display.setCursor(0, 0);
+  display.print("Library");
+  if (!tracks.empty()) {
+    String pos = String(cursor + 1) + "/" + String(tracks.size());
+    display.setCursor(128 - 6 * pos.length(), 0);
+    display.print(pos);
+  }
+  display.drawFastHLine(0, 9, 128, SSD1306_WHITE);
+  if (tracks.empty()) {
+    display.setCursor(0, 20);
+    display.print("No MP3s in SD root");
+    return;
+  }
+  if (cursor < listTop) listTop = cursor;
+  if (cursor >= listTop + LIST_ROWS) listTop = cursor - LIST_ROWS + 1;
+  for (int r = 0; r < LIST_ROWS; r++) {
+    int i = listTop + r;
+    if (i >= (int)tracks.size()) break;
+    int y = 12 + r * 9;
+    bool sel = (i == cursor);
+    if (sel) {
+      display.fillRect(0, y - 1, 128, 9, SSD1306_WHITE);
+      display.setTextColor(SSD1306_BLACK);
+    }
+    bool isCurrent = playing && i == source.index();
+    display.setCursor(0, y);
+    display.print(isCurrent ? ">" : " ");
+    drawClipped(tracks[i].title, 6, y, 20, sel);
+    display.setTextColor(SSD1306_WHITE);
+  }
+}
+
+void drawNowPlaying() {
+  if (tracks.empty()) return;
+  const Track &t = tracks[source.index()];
+  display.setCursor(0, 0);
+  display.print(playing ? "Playing" : "Paused");
+  String pos = String(source.index() + 1) + "/" + String(tracks.size());
+  display.setCursor(128 - 6 * pos.length(), 0);
+  display.print(pos);
+  display.drawFastHLine(0, 9, 128, SSD1306_WHITE);
+  drawClipped(t.title, 0, 14, 21, true);
+  drawClipped(t.artist, 0, 26, 21, true);
+  drawClipped(t.album, 0, 38, 21, true);
+  if (millis() < volumeShownUntil) {
+    drawVolumeBar(54);
+  } else {
+    xSemaphoreTake(audioLock, portMAX_DELAY);
+    float p = source.progress();
+    xSemaphoreGive(audioLock);
+    display.drawRect(0, 55, 128, 6, SSD1306_WHITE);
+    display.fillRect(0, 55, (int)(128 * constrain(p, 0.0f, 1.0f)), 6, SSD1306_WHITE);
+  }
+}
+
+void redraw() {
+  if (!haveDisplay) return;
+  display.clearDisplay();
+  display.setTextSize(1);
+  display.setTextColor(SSD1306_WHITE);
+  if (screen == LIBRARY) drawLibrary();
+  else drawNowPlaying();
+  display.display();
+}
+
+// ---------------- Joystick ----------------
+enum Dir { NONE, UP, DOWN, LEFT, RIGHT };
+
+Dir readDir() {
+  int x = analogRead(JOY_X);
+  int y = analogRead(JOY_Y);
+  if (JOY_SWAP_XY) std::swap(x, y);
+  if (JOY_INVERT_X) x = 4095 - x;
+  if (JOY_INVERT_Y) y = 4095 - y;
+  int dx = x - 2048, dy = y - 2048;
+  if (abs(dx) > abs(dy)) {
+    if (x > JOY_HIGH) return RIGHT;
+    if (x < JOY_LOW) return LEFT;
+  } else {
+    if (y > JOY_HIGH) return UP;
+    if (y < JOY_LOW) return DOWN;
+  }
+  return NONE;
+}
+
+// Returns a direction once on push, then repeats while held.
+Dir pollDir() {
+  static Dir last = NONE;
+  static uint32_t nextRepeat = 0;
+  Dir d = readDir();
+  uint32_t now = millis();
+  if (d != last) {
+    last = d;
+    nextRepeat = now + REPEAT_DELAY;
+    return d;
+  }
+  if (d != NONE && (d == UP || d == DOWN) && now >= nextRepeat) {
+    nextRepeat = now + REPEAT_RATE;
+    return d;
+  }
+  return NONE;
+}
+
+enum Click { NO_CLICK, SHORT_CLICK, LONG_CLICK };
+
+Click pollClick() {
+  static bool down = false, longFired = false;
+  static uint32_t downAt = 0, lastChange = 0;
+  bool pressed = digitalRead(JOY_SW) == LOW;
+  uint32_t now = millis();
+  if (pressed != down && now - lastChange > 30) {  // 30 ms debounce
+    lastChange = now;
+    down = pressed;
+    if (down) {
+      downAt = now;
+      longFired = false;
+    } else if (!longFired) {
+      return SHORT_CLICK;
+    }
+  }
+  if (down && !longFired && now - downAt > LONG_PRESS_MS) {
+    longFired = true;
+    return LONG_CLICK;
+  }
+  return NO_CLICK;
+}
+
+// ---------------- Player commands (always under the audio lock) ----------------
+void playIndex(int i) {
+  xSemaphoreTake(audioLock, portMAX_DELAY);
+  player.setIndex(i);
+  playing = true;
+  xSemaphoreGive(audioLock);
+  marqueeStart = millis();
+}
+
+void setPaused(bool pause) {
+  xSemaphoreTake(audioLock, portMAX_DELAY);
+  player.setActive(!pause);
+  playing = !pause;
+  xSemaphoreGive(audioLock);
+}
+
+void changeVolume(float delta) {
+  volume = constrain(volume + delta, 0.0f, VOLUME_MAX);
+  xSemaphoreTake(audioLock, portMAX_DELAY);
+  player.setVolume(volume);
+  xSemaphoreGive(audioLock);
+  volumeShownUntil = millis() + 1500;
+}
+
+void skip(int offset) {
+  xSemaphoreTake(audioLock, portMAX_DELAY);
+  if (offset > 0) player.next(offset);
+  else player.previous(-offset);
+  playing = true;
+  xSemaphoreGive(audioLock);
+  marqueeStart = millis();
+}
+
+// ---------------- Setup / loop ----------------
+void showMessage(const char *line1, const char *line2 = "") {
+  Serial.printf("%s %s\n", line1, line2);
+  if (!haveDisplay) return;
+  display.clearDisplay();
+  display.setTextColor(SSD1306_WHITE);
+  display.setCursor(0, 20);
+  display.print(line1);
+  display.setCursor(0, 32);
+  display.print(line2);
+  display.display();
+}
+
+void setup() {
+  Serial.begin(115200);
+  delay(300);
+  Serial.println("--- Mini MP3 booting ---");
+
+  softStartDac();
+
+  pinMode(JOY_SW, INPUT_PULLUP);
+  analogSetPinAttenuation(JOY_X, ADC_11db);
+  analogSetPinAttenuation(JOY_Y, ADC_11db);
+
+  Wire.begin(OLED_SDA, OLED_SCL);
+  Wire.setClock(400000);
+  haveDisplay = display.begin(SSD1306_SWITCHCAPVCC, 0x3C);
+  if (!haveDisplay) Serial.println("OLED not found, continuing without it");  // don't stop the player
+  showMessage("Mini MP3", "Reading SD...");
+
+  SPI.begin(SD_SCK, SD_MISO, SD_MOSI, SD_CS);
+  if (!SD.begin(SD_CS, SPI, 16000000)) {
+    showMessage("SD card error", "Check wiring/FAT32");
+    while (true) delay(1000);
+  }
+  scanTracks();
+  Serial.printf("Found %u tracks\n", (unsigned)tracks.size());
+  for (auto &t : tracks) Serial.printf("  %s | %s | %s\n", t.title.c_str(), t.artist.c_str(), t.album.c_str());
+
+  AudioToolsLogger.begin(Serial, AudioToolsLogLevel::Warning);
+  auto cfg = dacOut.defaultConfig(TX_MODE);
+  cfg.channels = 2;  // both DACs: GPIO25 left, GPIO26 right
+  dacOut.begin(cfg);
+
+  audioLock = xSemaphoreCreateMutex();
+  player.setSilenceOnInactive(true);  // hold the DAC at mid-rail while paused (no clicks)
+  player.setVolume(volume);
+  player.setAutoNext(true);
+  if (!tracks.empty()) player.begin(0, false);  // load first track, paused
+
+  // Core 0 is free with Wi-Fi off; the UI loop stays on core 1.
+  xTaskCreatePinnedToCore(audioTask, "audio", 8192, nullptr, 5, nullptr, 0);
+  needRedraw = true;
+}
+
+void loop() {
+  static uint32_t lastDraw = 0;
+  static int lastIndex = -1;
+  Dir d = pollDir();
+  Click c = pollClick();
+
+  if (!tracks.empty()) {
+    if (screen == LIBRARY) {
+      if (d == UP && cursor > 0) { cursor--; marqueeStart = millis(); needRedraw = true; }
+      if (d == DOWN && cursor < (int)tracks.size() - 1) { cursor++; marqueeStart = millis(); needRedraw = true; }
+      if (d == RIGHT && playing) { screen = NOW_PLAYING; needRedraw = true; }
+      if (c == SHORT_CLICK) { playIndex(cursor); screen = NOW_PLAYING; needRedraw = true; }
+    } else {
+      if (d == UP) { changeVolume(+VOLUME_STEP); needRedraw = true; }
+      if (d == DOWN) { changeVolume(-VOLUME_STEP); needRedraw = true; }
+      if (d == RIGHT) { skip(+1); needRedraw = true; }
+      if (d == LEFT) { cursor = source.index(); screen = LIBRARY; marqueeStart = millis(); needRedraw = true; }
+      if (c == SHORT_CLICK) { setPaused(playing); needRedraw = true; }
+      if (c == LONG_CLICK) { skip(-1); needRedraw = true; }
+    }
+  }
+
+  // Auto-advance changes the track behind our back; restart the marquee.
+  if (source.index() != lastIndex) {
+    lastIndex = source.index();
+    marqueeStart = millis();
+    needRedraw = true;
+  }
+
+  // Redraw on input, and ~4x per second for marquee/progress.
+  if (needRedraw || millis() - lastDraw > 250) {
+    redraw();
+    lastDraw = millis();
+    needRedraw = false;
+  }
+  delay(10);
+}
