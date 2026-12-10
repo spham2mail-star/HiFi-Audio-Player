@@ -233,10 +233,44 @@ class TrackSource : public AudioSource {
   }
 };
 
+// Pass-through to the DAC that remembers the loudest decoded sample, so the
+// serial log shows whether the decoder is producing sound at all.
+class MeterOut : public AudioOutput {
+ public:
+  explicit MeterOut(AudioStream &out) : out(out) {}
+  size_t write(const uint8_t *data, size_t len) override {
+    const int16_t *s = (const int16_t *)data;
+    for (size_t i = 0; i < len / 2; i++) {
+      int16_t a = abs(s[i]);
+      if (a > peak) peak = a;
+    }
+    pcmBytes += len;
+    return out.write(data, len);  // note: the DAC driver converts data in place
+  }
+  void setAudioInfo(AudioInfo info) override {
+    AudioOutput::setAudioInfo(info);
+    Serial.printf("decoder: %d Hz, %d ch, %d bit\n", (int)info.sample_rate, (int)info.channels,
+                  (int)info.bits_per_sample);
+    out.setAudioInfo(info);
+  }
+  int availableForWrite() override { return out.availableForWrite(); }
+  volatile int16_t peak = 0;
+  volatile uint32_t pcmBytes = 0;
+
+ private:
+  AudioStream &out;
+};
+
 TrackSource source;
 AnalogAudioStream dacOut;
+MeterOut meter(dacOut);
 MP3DecoderHelix mp3;
-AudioPlayer player(source, dacOut, mp3);
+AudioPlayer player(source, meter, mp3);
+// The default "audio pot" curve turns 25% into 5% gain, which is only a few
+// steps of the 8-bit DAC and inaudible after the output resistor. Linear keeps
+// the on-screen volume honest.
+LinearVolumeControl linearVolume;
+volatile bool toneOn = false;  // serial 't': 440 Hz test tone straight to the DAC
 SemaphoreHandle_t audioLock;
 volatile uint32_t audioBytes = 0;  // bytes the player copied, for the serial debug log
 volatile float playProgress = 0;   // 0..1, updated by audioTask so the UI never waits on the lock
@@ -247,7 +281,18 @@ void audioTask(void *) {
   for (;;) {
     xSemaphoreTake(audioLock, portMAX_DELAY);
     size_t n;
-    if (player.isActive()) {
+    if (toneOn) {
+      // 440 Hz at about a quarter of full scale, both channels, bypassing the decoder.
+      static int16_t tone[512];
+      static uint32_t phase = 0;
+      for (int i = 0; i < 512; i += 2) {
+        int16_t v = (int16_t)(8000 * sinf(2 * PI * 440 * (phase++) / 44100.0f));
+        tone[i] = v;
+        tone[i + 1] = v;
+      }
+      phase %= 44100;
+      n = dacOut.write((uint8_t *)tone, sizeof(tone));
+    } else if (player.isActive()) {
       n = player.copy();
     } else {
       // The library's own silence goes out 2 bytes per write, which jams the
@@ -533,6 +578,7 @@ void setup() {
   // the DAC; audioTask() writes the silence instead.
   player.setSilenceOnInactive(false);
   player.setAutoFade(false);
+  player.setVolumeControl(linearVolume);
   player.setVolume(volume);
   player.setAutoNext(true);
   if (!tracks.empty()) player.begin(0, false);  // load first track, paused
@@ -543,26 +589,56 @@ void setup() {
 }
 
 // ---------------- Serial debug ----------------
-// Commands at 115200: p = play selected, n = next, j = toggle joystick log.
+// Commands at 115200: p = play selected, n = next, j = toggle joystick log,
+// t = toggle 440 Hz test tone, i = show each file's first audio bytes.
 bool joyLog = false;
 
+// Prints where the audio data starts in each file and its first bytes.
+// A real MP3 frame starts with FF Ex/Fx; anything else means the file isn't MP3.
+void dumpFileInfo() {
+  xSemaphoreTake(audioLock, portMAX_DELAY);
+  for (auto &t : tracks) {
+    File f = SD.open(t.path.c_str());
+    if (!f) { Serial.printf("  %s: can't open\n", t.path.c_str()); continue; }
+    uint8_t h[10];
+    uint32_t start = 0;
+    if (f.read(h, 10) == 10 && memcmp(h, "ID3", 3) == 0) start = 10 + synchsafe(h + 6);
+    f.seek(start);
+    uint8_t b[8] = {0};
+    f.read(b, 8);
+    Serial.printf("  %s: %u bytes, audio at %u: %02X %02X %02X %02X %02X %02X %02X %02X\n",
+                  t.path.c_str(), (unsigned)f.size(), (unsigned)start, b[0], b[1], b[2], b[3], b[4],
+                  b[5], b[6], b[7]);
+    f.close();
+  }
+  xSemaphoreGive(audioLock);
+}
+
 void serialDebug() {
-  static uint32_t lastLog = 0;
+  static uint32_t lastJoy = 0, lastAudio = 0;
   while (Serial.available()) {
     char ch = Serial.read();
     if (ch == 'p' && !tracks.empty()) { playIndex(cursor); screen = NOW_PLAYING; needRedraw = true; }
     if (ch == 'n' && !tracks.empty()) { skip(+1); needRedraw = true; }
     if (ch == 'j') joyLog = !joyLog;
+    if (ch == 't') { toneOn = !toneOn; Serial.printf("test tone %s\n", toneOn ? "on" : "off"); }
+    if (ch == 'i') dumpFileInfo();
   }
-  if (millis() - lastLog >= 250) {
-    lastLog = millis();
-    if (joyLog)
-      Serial.printf("joy x=%4d y=%4d sw=%d\n", analogRead(JOY_X), analogRead(JOY_Y), digitalRead(JOY_SW));
-    static uint32_t lastBytes = 0;
-    uint32_t b = audioBytes;
-    if (playing) Serial.printf("audio: %u bytes/250ms, active=%d, track=%d, vol=%.2f\n",
-                               (unsigned)(b - lastBytes), (int)player.isActive(), source.index(), volume);
+  if (joyLog && millis() - lastJoy >= 250) {
+    lastJoy = millis();
+    Serial.printf("joy x=%4d y=%4d sw=%d\n", analogRead(JOY_X), analogRead(JOY_Y), digitalRead(JOY_SW));
+  }
+  if (millis() - lastAudio >= 1000) {
+    lastAudio = millis();
+    static uint32_t lastBytes = 0, lastPcm = 0;
+    uint32_t b = audioBytes, pcm = meter.pcmBytes;
+    if (playing)
+      Serial.printf("audio: mp3 %u B/s, pcm %u B/s, peak %d, active=%d, track=%d, vol=%.2f\n",
+                    (unsigned)(b - lastBytes), (unsigned)(pcm - lastPcm), (int)meter.peak,
+                    (int)player.isActive(), source.index(), volume);
+    meter.peak = 0;
     lastBytes = b;
+    lastPcm = pcm;
   }
 }
 
