@@ -1,6 +1,7 @@
 /*
  * Mini MP3 Player
- * ESP32 DevKit V1 + built-in DAC (GPIO25 = L, GPIO26 = R) + SSD1306 OLED
+ * ESP32 DevKit V1 + built-in DAC (GPIO25 = L, GPIO26 = R) or a PCM5102A
+ * I2S DAC board (set USE_I2S_DAC below) + SSD1306 OLED
  * + analog joystick with click + microSD module.
  *
  * Libraries (Arduino IDE, ESP32 core 3.x):
@@ -39,6 +40,18 @@
 #define JOY_X      35
 #define JOY_Y      34
 #define JOY_SW     27
+
+// ---------------- Audio output ----------------
+// 0 = ESP32 built-in 8-bit DAC on GPIO25/26 through the passive output stage.
+// 1 = PCM5102A I2S DAC board (e.g. GY-PCM5102): 16-bit, far less hiss, and it
+//     drives earbuds from its own jack. Uses the same two pins plus DIN on 32,
+//     so pull the output-stage wires off D25/D26 before switching.
+#ifndef USE_I2S_DAC
+#define USE_I2S_DAC 0
+#endif
+#define I2S_LCK    25   // board pin LCK (word select)
+#define I2S_BCK    26   // board pin BCK
+#define I2S_DIN    32   // board pin DIN (22 is taken by the OLED)
 
 // ---------------- Tuning ----------------
 // Flip these if the joystick is mounted rotated in the case.
@@ -262,14 +275,29 @@ class MeterOut : public AudioOutput {
 };
 
 TrackSource source;
+#if USE_I2S_DAC
+I2SStream dacOut;
+#else
 AnalogAudioStream dacOut;
+#endif
 MeterOut meter(dacOut);
 MP3DecoderHelix mp3;
 AudioPlayer player(source, meter, mp3);
+#if USE_I2S_DAC
+// The PCM5102A puts out about 2.1 V rms at full scale, far too loud for IEMs.
+// Cap the top of the range and use a squared curve so the steps feel even.
+const float I2S_MAX_GAIN = 0.12f;  // raise this for over-ear headphones
+class IemVolume : public VolumeControl {
+ public:
+  float getVolumeFactor(float v) override { return limit(v) * limit(v) * I2S_MAX_GAIN; }
+};
+IemVolume outVolume;
+#else
 // The default "audio pot" curve turns 25% into 5% gain, which is only a few
 // steps of the 8-bit DAC and inaudible after the output resistor. Linear keeps
 // the on-screen volume honest.
-LinearVolumeControl linearVolume;
+LinearVolumeControl outVolume;
+#endif
 volatile bool toneOn = false;  // serial 't': 440 Hz test tone straight to the DAC
 SemaphoreHandle_t audioLock;
 volatile uint32_t audioBytes = 0;  // bytes the player copied, for the serial debug log
@@ -533,7 +561,9 @@ void setup() {
   delay(300);
   Serial.println("--- Mini MP3 booting ---");
 
+#if !USE_I2S_DAC
   softStartDac();
+#endif
 
   pinMode(JOY_SW, INPUT_PULLUP);
   // Core 3.x reads the joystick pins at 11 dB (full 0-3.3 V range) by default.
@@ -569,16 +599,27 @@ void setup() {
 
   AudioToolsLogger.begin(Serial, AudioToolsLogLevel::Warning);
   auto cfg = dacOut.defaultConfig(TX_MODE);
-  cfg.channels = 2;  // both DACs: GPIO25 left, GPIO26 right
+  cfg.sample_rate = 44100;
+  cfg.channels = 2;
+  cfg.bits_per_sample = 16;
+#if USE_I2S_DAC
+  cfg.pin_ws = I2S_LCK;
+  cfg.pin_bck = I2S_BCK;
+  cfg.pin_data = I2S_DIN;
+  cfg.pin_mck = -1;  // the PCM5102A makes its own clock when its SCK pin is grounded
+#else
+  // both DACs: GPIO25 left, GPIO26 right
   cfg.timeout = pdMS_TO_TICKS(200);  // never block forever, so the UI can't freeze on a DAC stall
+#endif
   dacOut.begin(cfg);
+  Serial.println(USE_I2S_DAC ? "audio out: PCM5102A over I2S" : "audio out: built-in DAC");
 
   audioLock = xSemaphoreCreateMutex();
   // Both of these make the library write silence 2 bytes at a time, which jams
   // the DAC; audioTask() writes the silence instead.
   player.setSilenceOnInactive(false);
   player.setAutoFade(false);
-  player.setVolumeControl(linearVolume);
+  player.setVolumeControl(outVolume);
   player.setVolume(volume);
   player.setAutoNext(true);
   if (!tracks.empty()) player.begin(0, false);  // load first track, paused
