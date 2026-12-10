@@ -476,8 +476,7 @@ void setup() {
   softStartDac();
 
   pinMode(JOY_SW, INPUT_PULLUP);
-  analogSetPinAttenuation(JOY_X, ADC_11db);
-  analogSetPinAttenuation(JOY_Y, ADC_11db);
+  // Core 3.x reads the joystick pins at 11 dB (full 0-3.3 V range) by default.
 
   Wire.begin(OLED_SDA, OLED_SCL);
   Wire.setClock(400000);
@@ -486,7 +485,21 @@ void setup() {
   showMessage("Mini MP3", "Reading SD...");
 
   SPI.begin(SD_SCK, SD_MISO, SD_MOSI, SD_CS);
-  if (!SD.begin(SD_CS, SPI, 16000000)) {
+  // Breadboard wiring often can't do fast SPI, so step the clock down until the card mounts.
+  const uint32_t sdSpeeds[] = {16000000, 8000000, 4000000, 1000000};
+  bool sdOk = false;
+  for (uint32_t hz : sdSpeeds) {
+    if (SD.begin(SD_CS, SPI, hz)) {
+      Serial.printf("SD mounted at %u MHz, type %d, %llu MB\n", (unsigned)(hz / 1000000),
+                    (int)SD.cardType(), SD.cardSize() / (1024 * 1024));
+      sdOk = true;
+      break;
+    }
+    Serial.printf("SD mount failed at %u MHz\n", (unsigned)(hz / 1000000));
+    SD.end();
+    delay(100);
+  }
+  if (!sdOk) {
     showMessage("SD card error", "Check wiring/FAT32");
     while (true) delay(1000);
   }
