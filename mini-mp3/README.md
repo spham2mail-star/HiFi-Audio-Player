@@ -33,7 +33,7 @@ sorted A to Z; artist and album come from the ID3 tags.
 | Screen | Up / Down | Click | Hold click | Right | Left |
 | --- | --- | --- | --- | --- | --- |
 | Library | Scroll | Play song | | Now Playing | |
-| Now Playing | Volume | Pause / resume | Previous track | Next track | Back to Library |
+| Now Playing | Volume | Pause / resume | Back to Library | Next track | Previous track |
 
 If directions come out rotated after mounting the joystick, change
 `JOY_SWAP_XY`, `JOY_INVERT_X` and `JOY_INVERT_Y` at the top of the sketch.
@@ -42,3 +42,9 @@ If directions come out rotated after mounting the joystick, change
 
 Volume starts at 25%. Don't wear the earphones at power-up; the firmware ramps
 the DAC slowly, but the coupling caps can still thump.
+
+## Serial debug
+
+At 115200 baud the sketch logs joystick moves and clicks, plus playback stats while
+a song plays. Send `p` to play the selected song, `n` for the next track and `j` to
+toggle a live readout of the raw joystick values (handy for setting the flags above).

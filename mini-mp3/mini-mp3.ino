@@ -12,7 +12,7 @@
  * Controls
  *   Library:     up/down scroll, click = play, right = Now Playing
  *   Now Playing: up/down volume, click = pause/resume, right = next,
- *                hold click = previous track, left = back to Library
+ *                left = previous track, hold click = back to Library
  */
 
 #include <Arduino.h>
@@ -585,9 +585,10 @@ void loop() {
       if (d == UP) { changeVolume(+VOLUME_STEP); needRedraw = true; }
       if (d == DOWN) { changeVolume(-VOLUME_STEP); needRedraw = true; }
       if (d == RIGHT) { skip(+1); needRedraw = true; }
-      if (d == LEFT) { cursor = source.index(); screen = LIBRARY; marqueeStart = millis(); needRedraw = true; }
+      if (d == LEFT) { skip(-1); needRedraw = true; }
       if (c == SHORT_CLICK) { setPaused(playing); needRedraw = true; }
-      if (c == LONG_CLICK) { skip(-1); needRedraw = true; }
+      // Hold click = back: works whichever way the joystick ends up mounted.
+      if (c == LONG_CLICK) { cursor = source.index(); screen = LIBRARY; marqueeStart = millis(); needRedraw = true; }
     }
   }
 
