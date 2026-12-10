@@ -13,6 +13,30 @@ and a clickable joystick. Full plan, wiring and enclosure: see the project plan 
 | SD SCK / MISO / MOSI / CS | 18 / 19 / 23 / 33 |
 | Joystick VRx / VRy / SW | 35 / 34 / 27 (joystick powered from 3V3) |
 
+## Optional: PCM5102A I2S DAC
+
+The built-in DAC is 8-bit and hisses. A PCM5102A board (for example GY-PCM5102,
+with its own 3.5 mm jack) replaces it and the whole passive output stage. Set
+`#define USE_I2S_DAC 1` at the top of the sketch, pull the output-stage wires off
+D25/D26, and wire the board:
+
+| Board pin | Connect to |
+| --- | --- |
+| VCC | VIN (5 V) |
+| GND | GND |
+| LCK | GPIO25 |
+| BCK | GPIO26 |
+| DIN | GPIO32 |
+| SCK (or SCL) | GND (the chip then makes its own clock) |
+| FMT, FLT, DMP | GND, unless solder pads on the back already set them |
+| XMT | 3V3 (unmutes the output), unless a pad on the back already sets it |
+
+The PCM5102A is much louder than the built-in DAC, so the sketch caps its gain
+(`I2S_MAX_GAIN`) for IEMs. Start with the earphones out and the volume low.
+
+**Never** use a MAX98357A here: it is a bridged speaker amp, and a headphone jack
+would short one of its outputs to ground.
+
 ## Build (Arduino IDE)
 
 1. Boards Manager: **esp32 by Espressif**, version 3.x. Board: *ESP32 Dev Module*.
@@ -48,3 +72,6 @@ the DAC slowly, but the coupling caps can still thump.
 At 115200 baud the sketch logs joystick moves and clicks, plus playback stats while
 a song plays. Send `p` to play the selected song, `n` for the next track and `j` to
 toggle a live readout of the raw joystick values (handy for setting the flags above).
+`t` toggles a 440 Hz test tone, `i` prints each file's header bytes, and `m` reads the
+voltage on VP (GPIO36) twice a second: put a jumper from VP to any point in the
+output stage to see whether the signal gets there.
