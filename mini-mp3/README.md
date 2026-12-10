@@ -1,19 +1,34 @@
 # Mini MP3 Player
 
-Quick side build: ESP32 DevKit V1 (USB-C, USB power) playing MP3s from microSD
-through the ESP32's built-in DAC to a 3.5 mm jack, with an SSD1306 OLED menu
-and a clickable joystick. Full plan, wiring and enclosure: see the project plan doc.
+Quick side build: ESP32 DevKit V1 (USB-C) playing MP3s from microSD through a
+PCM5102A I2S DAC (or the ESP32's built-in DAC for breadboard tests) to a 3.5 mm
+jack, with a 2.0" ST7789 240x320 IPS menu, a clickable joystick and a LiPo battery. Full plan, wiring and enclosure: see the project plan doc.
 
 ## Pinout
 
 | Function | GPIO |
 | --- | --- |
-| DAC left / right | 25 / 26 (through the output stage: 470R, 22nF, 100uF, 10k bleed) |
-| OLED SDA / SCL | 21 / 22 |
+| Built-in DAC left / right | 25 / 26 (output stage: 2 x 220R in series, 100uF, 10k bleed) |
+| I2S DAC LCK / BCK / DIN | 25 / 26 / 32 (`USE_I2S_DAC 1`) |
+| TFT SCL / SDA (HSPI) | 14 / 13 |
+| TFT CS / DC / RES / BLK | 4 / 22 / 21 / 17 (TFT VCC 3V3) |
+| Battery sense | 39 (LiPo + through 100k/100k divider to GND) |
 | SD SCK / MISO / MOSI / CS | 18 / 19 / 23 / 33 |
 | Joystick VRx / VRy / SW | 35 / 34 / 27 (joystick powered from 3V3) |
 
-## Optional: PCM5102A I2S DAC
+## Power
+
+LiPo 603450 (JST PH) -> TP4056 charger module (B+ / B-) -> slide switch ->
+MT3608 boost (set to 5.0 V with its trimmer **before** connecting) -> ESP32 VIN.
+GND common. Charge through the TP4056's own USB port; the ESP32's USB-C is for
+flashing. Don't power from the boost and the ESP32's USB at the same time.
+
+## Display
+
+If colours look like a photo negative, set `TFT_INVERT false`. If the image is
+offset or mirrored, try `tft.setRotation(2)`.
+
+## PCM5102A I2S DAC
 
 The built-in DAC is 8-bit and hisses. A PCM5102A board (for example GY-PCM5102,
 with its own 3.5 mm jack) replaces it and the whole passive output stage. Set
@@ -41,7 +56,7 @@ would short one of its outputs to ground.
 
 1. Boards Manager: **esp32 by Espressif**, version 3.x. Board: *ESP32 Dev Module*.
 2. Tools > Partition Scheme: **Huge APP (3MB No OTA)**.
-3. Libraries: install **Adafruit SSD1306** and **Adafruit GFX** from Library Manager.
+3. Libraries: install **Adafruit ST7735 and ST7789 Library** and **Adafruit GFX** from Library Manager.
    Download ZIPs of [arduino-audio-tools](https://github.com/pschatzmann/arduino-audio-tools)
    and [arduino-libhelix](https://github.com/pschatzmann/arduino-libhelix) and add them with
    Sketch > Include Library > Add .ZIP Library.

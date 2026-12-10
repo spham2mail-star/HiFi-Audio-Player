@@ -1,13 +1,13 @@
 /*
  * Mini MP3 Player
  * ESP32 DevKit V1 + built-in DAC (GPIO25 = L, GPIO26 = R) or a PCM5102A
- * I2S DAC board (set USE_I2S_DAC below) + SSD1306 OLED
+ * I2S DAC board (set USE_I2S_DAC below) + 2.0" ST7789 240x320 TFT
  * + analog joystick with click + microSD module.
  *
  * Libraries (Arduino IDE, ESP32 core 3.x):
  *   - arduino-audio-tools  https://github.com/pschatzmann/arduino-audio-tools
  *   - arduino-libhelix     https://github.com/pschatzmann/arduino-libhelix
- *   - Adafruit SSD1306 + Adafruit GFX (Library Manager)
+ *   - Adafruit ST7735 and ST7789 Library + Adafruit GFX (Library Manager)
  * Tools > Partition Scheme: "Huge APP (3MB No OTA)".
  *
  * Controls
@@ -19,9 +19,8 @@
 #include <Arduino.h>
 #include <SPI.h>
 #include <SD.h>
-#include <Wire.h>
 #include <Adafruit_GFX.h>
-#include <Adafruit_SSD1306.h>
+#include <Adafruit_ST7789.h>
 #include <vector>
 #include <algorithm>
 
@@ -31,8 +30,15 @@
 // ---------------- Pins (see plan doc) ----------------
 #define DAC_L      25
 #define DAC_R      26
-#define OLED_SDA   21
-#define OLED_SCL   22
+// TFT on its own SPI bus (HSPI); pins chosen to stay clear of the DAC, SD and joystick
+#define TFT_SCK    14
+#define TFT_MOSI   13
+#define TFT_CS     4
+#define TFT_DC     22
+#define TFT_RST    21
+#define TFT_BL     17   // backlight (module pin BLK / BL / LED)
+#define TFT_INVERT true // most 2.0" IPS ST7789 modules need inverted colours; set false if colours look negative
+#define BAT_ADC    39   // VN: LiPo + through 100k/100k divider (leave unconnected for USB-only)
 #define SD_SCK     18
 #define SD_MISO    19
 #define SD_MOSI    23
@@ -51,7 +57,7 @@
 #endif
 #define I2S_LCK    25   // board pin LCK (word select)
 #define I2S_BCK    26   // board pin BCK
-#define I2S_DIN    32   // board pin DIN (22 is taken by the OLED)
+#define I2S_DIN    32   // board pin DIN
 
 // ---------------- Tuning ----------------
 // Flip these if the joystick is mounted rotated in the case.
@@ -303,7 +309,7 @@ SemaphoreHandle_t audioLock;
 volatile uint32_t audioBytes = 0;  // bytes the player copied, for the serial debug log
 volatile float playProgress = 0;   // 0..1, updated by audioTask so the UI never waits on the lock
 
-// Audio runs in its own task so OLED redraws never starve the DAC.
+// Audio runs in its own task so screen redraws never starve the DAC.
 void audioTask(void *) {
   static uint8_t silence[1024];
   for (;;) {
@@ -350,105 +356,218 @@ void softStartDac() {
   dacDisable(DAC_R);
 }
 
-// ---------------- Display ----------------
-Adafruit_SSD1306 display(128, 64, &Wire, -1);
-bool haveDisplay = false;
+// ---------------- Display: 2.0" ST7789 240x320 IPS on its own SPI bus (HSPI) ----------------
+// The TFT gets its own bus so long screen redraws never hold up SD reads for the audio task.
+// Each screen area is drawn into a small off-screen canvas and pushed in one go: no flicker,
+// and no full 150 KB frame buffer (the WROOM has no PSRAM).
+SPIClass tftSPI(HSPI);
+Adafruit_ST7789 tft(&tftSPI, TFT_CS, TFT_DC, TFT_RST);
+bool haveDisplay = true;  // the ST7789 has no ID read-back here; assume it's there
+
+const int SCR_W = 240, SCR_H = 320;
+const int HDR_H = 30;                 // header strip
+const int ROW_H = 30;                 // library row height
+const int LIST_ROWS = 9;              // 9 x 30 = 270 px under the header
+const int LIST_Y = HDR_H + 4;
+
+// Colours (RGB565)
+const uint16_t C_BG = 0x0000, C_FG = 0xFFFF, C_DIM = 0x8410, C_ACC = 0x07FF /*cyan*/,
+               C_SEL = 0x0339 /*deep blue*/, C_HDR = 0x18E3, C_WARN = 0xFD20 /*orange*/,
+               C_BAR = 0x2945, C_OK = 0x07E0;
+
+GFXcanvas16 *rowCanvas = nullptr;    // 240 x 30, one list row / one text line
+GFXcanvas16 *blockCanvas = nullptr;  // 240 x 96, Now Playing text block
 
 enum Screen { LIBRARY, NOW_PLAYING };
 Screen screen = LIBRARY;
+Screen drawnScreen = NOW_PLAYING;     // forces a full clear on the first draw
 int cursor = 0;
 int listTop = 0;
-const int LIST_ROWS = 6;
 float volume = VOLUME_START;
 uint32_t volumeShownUntil = 0;
 uint32_t marqueeStart = 0;
 bool playing = false;
 bool needRedraw = true;
+int batteryPct = -1;                   // -1 = no battery reading (USB only / divider not fitted)
 
-static void drawClipped(const String &s, int x, int y, int maxChars, bool scroll) {
-  if ((int)s.length() <= maxChars || !scroll) {
-    display.setCursor(x, y);
-    display.print(s.substring(0, maxChars));
-    return;
-  }
-  // simple marquee: pause, scroll, pause
+// Cache of what each list row shows, so only changed rows are redrawn.
+struct RowState { int idx = -2; bool sel = false; bool cur = false; int off = -1; };
+RowState rowCache[LIST_ROWS];
+int drawnTrack = -1;
+
+static int marqueeOffset(const String &s, int maxChars, bool scroll) {
+  if (!scroll || (int)s.length() <= maxChars) return 0;
   int extra = s.length() - maxChars;
   int step = ((millis() - marqueeStart) / 250) % (extra + 8);
-  int off = constrain(step - 4, 0, extra);
-  display.setCursor(x, y);
-  display.print(s.substring(off, off + maxChars));
+  return constrain(step - 4, 0, extra);
 }
 
-static void drawVolumeBar(int y) {
-  display.setCursor(0, y);
-  display.print("Vol");
-  int w = 100;
-  display.drawRect(24, y, w, 7, SSD1306_WHITE);
-  display.fillRect(24, y, (int)(w * volume / VOLUME_MAX), 7, SSD1306_WHITE);
+static void push(GFXcanvas16 *c, int x, int y) {
+  tft.drawRGBBitmap(x, y, c->getBuffer(), c->width(), c->height());
 }
 
-void drawLibrary() {
-  display.setCursor(0, 0);
-  display.print("Library");
-  if (!tracks.empty()) {
-    String pos = String(cursor + 1) + "/" + String(tracks.size());
-    display.setCursor(128 - 6 * pos.length(), 0);
-    display.print(pos);
+static void drawBatteryIcon(Adafruit_GFX &g, int x, int y) {
+  if (batteryPct < 0) return;
+  uint16_t col = batteryPct > 20 ? C_OK : C_WARN;
+  g.drawRect(x, y, 26, 13, C_FG);
+  g.fillRect(x + 26, y + 4, 3, 5, C_FG);
+  g.fillRect(x + 2, y + 2, (22 * batteryPct) / 100, 9, col);
+}
+
+void drawHeader(const char *title, const String &right) {
+  GFXcanvas16 &c = *rowCanvas;
+  c.fillScreen(C_HDR);
+  c.setTextSize(2);
+  c.setTextColor(C_FG);
+  c.setCursor(6, 8);
+  c.print(title);
+  c.setTextSize(1);
+  c.setTextColor(C_DIM);
+  c.setCursor(240 - 36 - 6 * right.length(), 12);
+  c.print(right);
+  drawBatteryIcon(c, 240 - 32, 9);
+  push(rowCanvas, 0, 0);
+}
+
+void drawLibrary(bool full) {
+  String pos = tracks.empty() ? String("") : String(cursor + 1) + "/" + String(tracks.size());
+  static String lastPos;
+  static int lastBatt = -2;
+  if (full || pos != lastPos || batteryPct != lastBatt) {
+    drawHeader("Library", pos);
+    lastPos = pos;
+    lastBatt = batteryPct;
   }
-  display.drawFastHLine(0, 9, 128, SSD1306_WHITE);
   if (tracks.empty()) {
-    display.setCursor(0, 20);
-    display.print("No MP3s in SD root");
+    if (full) {
+      tft.setTextSize(2);
+      tft.setTextColor(C_DIM);
+      tft.setCursor(10, 120);
+      tft.print("No MP3s in the");
+      tft.setCursor(10, 144);
+      tft.print("SD card root");
+    }
     return;
   }
   if (cursor < listTop) listTop = cursor;
   if (cursor >= listTop + LIST_ROWS) listTop = cursor - LIST_ROWS + 1;
   for (int r = 0; r < LIST_ROWS; r++) {
     int i = listTop + r;
-    if (i >= (int)tracks.size()) break;
-    int y = 12 + r * 9;
-    bool sel = (i == cursor);
-    if (sel) {
-      display.fillRect(0, y - 1, 128, 9, SSD1306_WHITE);
-      display.setTextColor(SSD1306_BLACK);
+    RowState want;
+    want.idx = i < (int)tracks.size() ? i : -1;
+    want.sel = (i == cursor);
+    want.cur = playing && i == source.index();
+    want.off = want.idx >= 0 ? marqueeOffset(tracks[i].title, 17, want.sel) : 0;
+    RowState &have = rowCache[r];
+    if (!full && have.idx == want.idx && have.sel == want.sel && have.cur == want.cur && have.off == want.off) continue;
+    have = want;
+    GFXcanvas16 &c = *rowCanvas;
+    c.fillScreen(want.sel ? C_SEL : C_BG);
+    if (want.idx >= 0) {
+      c.setTextSize(2);
+      c.setTextColor(want.cur ? C_ACC : C_FG);
+      c.setCursor(6, 8);
+      c.print(want.cur ? ">" : " ");
+      c.setCursor(24, 8);
+      c.print(tracks[i].title.substring(want.off, want.off + 17));
+      if (!want.sel) c.drawFastHLine(6, ROW_H - 1, 228, C_BAR);
     }
-    bool isCurrent = playing && i == source.index();
-    display.setCursor(0, y);
-    display.print(isCurrent ? ">" : " ");
-    drawClipped(tracks[i].title, 6, y, 20, sel);
-    display.setTextColor(SSD1306_WHITE);
+    push(rowCanvas, 0, LIST_Y + r * ROW_H);
   }
 }
 
-void drawNowPlaying() {
+// A simple music-note badge stands in for album art.
+static void drawArt(int track) {
+  const int x = 60, y = HDR_H + 14, s = 120;
+  uint16_t hue[] = {0x3A9F, 0xF8B2, 0x07F0, 0xFC60, 0x8A5F, 0x05BF};
+  uint16_t col = hue[track % 6];
+  tft.fillRoundRect(x, y, s, s, 12, col);
+  tft.fillCircle(x + 46, y + 84, 14, C_BG);
+  tft.fillCircle(x + 86, y + 74, 14, C_BG);
+  tft.fillRect(x + 56, y + 30, 5, 54, C_BG);
+  tft.fillRect(x + 96, y + 20, 5, 54, C_BG);
+  tft.fillRect(x + 56, y + 26, 45, 10, C_BG);
+}
+
+void drawNowPlaying(bool full) {
   if (tracks.empty()) return;
-  const Track &t = tracks[source.index()];
-  display.setCursor(0, 0);
-  display.print(playing ? "Playing" : "Paused");
-  String pos = String(source.index() + 1) + "/" + String(tracks.size());
-  display.setCursor(128 - 6 * pos.length(), 0);
-  display.print(pos);
-  display.drawFastHLine(0, 9, 128, SSD1306_WHITE);
-  drawClipped(t.title, 0, 14, 21, true);
-  drawClipped(t.artist, 0, 26, 21, true);
-  drawClipped(t.album, 0, 38, 21, true);
-  if (millis() < volumeShownUntil) {
-    drawVolumeBar(54);
-  } else {
-    float p = playProgress;
-    display.drawRect(0, 55, 128, 6, SSD1306_WHITE);
-    display.fillRect(0, 55, (int)(128 * constrain(p, 0.0f, 1.0f)), 6, SSD1306_WHITE);
+  int ti = source.index();
+  const Track &t = tracks[ti];
+  String pos = String(ti + 1) + "/" + String(tracks.size());
+  static String lastHdr;
+  static int lastBatt = -2;
+  String hdr = String(playing ? "P" : "p") + pos;
+  if (full || hdr != lastHdr || batteryPct != lastBatt) {
+    drawHeader(playing ? "Playing" : "Paused", pos);
+    lastHdr = hdr;
+    lastBatt = batteryPct;
   }
+  if (full || ti != drawnTrack) {
+    tft.fillRect(0, HDR_H, SCR_W, 150, C_BG);
+    drawArt(ti);
+    drawnTrack = ti;
+  }
+  // Title / artist / album block (marquee scrolls long lines)
+  GFXcanvas16 &b = *blockCanvas;
+  b.fillScreen(C_BG);
+  b.setTextSize(2);
+  b.setTextColor(C_FG);
+  int o = marqueeOffset(t.title, 19, true);
+  b.setCursor(6, 8);
+  b.print(t.title.substring(o, o + 19));
+  b.setTextColor(C_ACC);
+  o = marqueeOffset(t.artist, 19, true);
+  b.setCursor(6, 38);
+  b.print(t.artist.substring(o, o + 19));
+  b.setTextColor(C_DIM);
+  o = marqueeOffset(t.album, 19, true);
+  b.setCursor(6, 68);
+  b.print(t.album.substring(o, o + 19));
+  push(blockCanvas, 0, 184);
+  // Bottom strip: volume popup or progress bar
+  GFXcanvas16 &c = *rowCanvas;
+  c.fillScreen(C_BG);
+  if (millis() < volumeShownUntil) {
+    c.setTextSize(2);
+    c.setTextColor(C_FG);
+    c.setCursor(6, 8);
+    c.print("Vol");
+    c.drawRect(50, 8, 184, 16, C_FG);
+    c.fillRect(52, 10, (int)(180 * volume / VOLUME_MAX), 12, C_ACC);
+  } else {
+    float p = constrain((float)playProgress, 0.0f, 1.0f);
+    c.fillRoundRect(6, 12, 228, 8, 4, C_BAR);
+    c.fillRoundRect(6, 12, max(8, (int)(228 * p)), 8, 4, C_ACC);
+  }
+  push(rowCanvas, 0, 286);
 }
 
 void redraw() {
   if (!haveDisplay) return;
-  display.clearDisplay();
-  display.setTextSize(1);
-  display.setTextColor(SSD1306_WHITE);
-  if (screen == LIBRARY) drawLibrary();
-  else drawNowPlaying();
-  display.display();
+  bool full = (screen != drawnScreen);
+  if (full) {
+    tft.fillScreen(C_BG);
+    for (auto &r : rowCache) r = RowState();
+    drawnTrack = -1;
+    drawnScreen = screen;
+  }
+  if (screen == LIBRARY) drawLibrary(full);
+  else drawNowPlaying(full);
+}
+
+// ---------------- Battery (LiPo through a 100k/100k divider on GPIO39) ----------------
+void readBattery() {
+  static uint32_t last = 0;
+  static float vf = 0;
+  if (millis() - last < 2000 && vf > 0) return;
+  last = millis();
+  float v = analogReadMilliVolts(BAT_ADC) * 2.0f / 1000.0f;   // undo the divider
+  if (v < 2.5f) { batteryPct = -1; return; }                    // nothing connected
+  vf = (vf <= 0) ? v : vf * 0.8f + v * 0.2f;
+  // Rough LiPo curve: 3.3 V = empty, 4.15 V = full
+  int pct = (int)((vf - 3.3f) / (4.15f - 3.3f) * 100.0f);
+  pct = constrain(pct, 0, 100);
+  if (pct != batteryPct) { batteryPct = pct; needRedraw = true; }
 }
 
 // ---------------- Joystick ----------------
@@ -547,13 +666,16 @@ void skip(int offset) {
 void showMessage(const char *line1, const char *line2 = "") {
   Serial.printf("%s %s\n", line1, line2);
   if (!haveDisplay) return;
-  display.clearDisplay();
-  display.setTextColor(SSD1306_WHITE);
-  display.setCursor(0, 20);
-  display.print(line1);
-  display.setCursor(0, 32);
-  display.print(line2);
-  display.display();
+  tft.fillScreen(C_BG);
+  tft.setTextSize(3);
+  tft.setTextColor(C_ACC);
+  tft.setCursor(10, 120);
+  tft.print(line1);
+  tft.setTextSize(2);
+  tft.setTextColor(C_FG);
+  tft.setCursor(10, 160);
+  tft.print(line2);
+  drawnScreen = (Screen)-1;  // next redraw() clears the screen
 }
 
 void setup() {
@@ -568,10 +690,19 @@ void setup() {
   pinMode(JOY_SW, INPUT_PULLUP);
   // Core 3.x reads the joystick pins at 11 dB (full 0-3.3 V range) by default.
 
-  Wire.begin(OLED_SDA, OLED_SCL);
-  Wire.setClock(400000);
-  haveDisplay = display.begin(SSD1306_SWITCHCAPVCC, 0x3C);
-  if (!haveDisplay) Serial.println("OLED not found, continuing without it");  // don't stop the player
+  pinMode(TFT_BL, OUTPUT);
+  digitalWrite(TFT_BL, HIGH);
+  tftSPI.begin(TFT_SCK, -1, TFT_MOSI, TFT_CS);
+  tft.init(240, 320);
+  tft.setSPISpeed(40000000);
+  tft.setRotation(0);            // portrait, connector at the top
+  tft.invertDisplay(TFT_INVERT);
+  rowCanvas = new GFXcanvas16(SCR_W, ROW_H);
+  blockCanvas = new GFXcanvas16(SCR_W, 96);
+  if (!rowCanvas || !rowCanvas->getBuffer() || !blockCanvas || !blockCanvas->getBuffer()) {
+    Serial.println("Not enough RAM for display canvases, display off");
+    haveDisplay = false;
+  }
   showMessage("Mini MP3", "Reading SD...");
 
   SPI.begin(SD_SCK, SD_MISO, SD_MOSI, SD_CS);
@@ -734,6 +865,8 @@ void loop() {
     marqueeStart = millis();
     needRedraw = true;
   }
+
+  readBattery();
 
   // Redraw on input, and ~4x per second for marquee/progress.
   if (needRedraw || millis() - lastDraw > 250) {
