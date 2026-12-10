@@ -239,10 +239,11 @@ MP3DecoderHelix mp3;
 AudioPlayer player(source, dacOut, mp3);
 SemaphoreHandle_t audioLock;
 volatile uint32_t audioBytes = 0;  // bytes the player copied, for the serial debug log
+volatile float playProgress = 0;   // 0..1, updated by audioTask so the UI never waits on the lock
 
 // Audio runs in its own task so OLED redraws never starve the DAC.
 void audioTask(void *) {
-  static uint8_t silence[1024] = {0};  // 0 = mid-rail, so the coupling caps stay charged
+  static uint8_t silence[1024];
   for (;;) {
     xSemaphoreTake(audioLock, portMAX_DELAY);
     size_t n;
@@ -251,12 +252,17 @@ void audioTask(void *) {
     } else {
       // The library's own silence goes out 2 bytes per write, which jams the
       // DAC's DMA, so feed silence ourselves in whole blocks while paused.
+      // Refill every time: the driver converts the buffer in place.
+      memset(silence, 0, sizeof(silence));  // 0 = mid-rail, so the coupling caps stay charged
       dacOut.write(silence, sizeof(silence));
       n = sizeof(silence);
     }
+    playProgress = source.progress();
     xSemaphoreGive(audioLock);
     audioBytes += n;
-    if (n == 0) vTaskDelay(1);
+    // Always yield: without this the task retakes the lock straight away and
+    // the UI loop on the other core starves waiting for it.
+    vTaskDelay(1);
   }
 }
 
@@ -356,9 +362,7 @@ void drawNowPlaying() {
   if (millis() < volumeShownUntil) {
     drawVolumeBar(54);
   } else {
-    xSemaphoreTake(audioLock, portMAX_DELAY);
-    float p = source.progress();
-    xSemaphoreGive(audioLock);
+    float p = playProgress;
     display.drawRect(0, 55, 128, 6, SSD1306_WHITE);
     display.fillRect(0, 55, (int)(128 * constrain(p, 0.0f, 1.0f)), 6, SSD1306_WHITE);
   }
