@@ -238,13 +238,24 @@ AnalogAudioStream dacOut;
 MP3DecoderHelix mp3;
 AudioPlayer player(source, dacOut, mp3);
 SemaphoreHandle_t audioLock;
+volatile uint32_t audioBytes = 0;  // bytes the player copied, for the serial debug log
 
 // Audio runs in its own task so OLED redraws never starve the DAC.
 void audioTask(void *) {
+  static uint8_t silence[1024] = {0};  // 0 = mid-rail, so the coupling caps stay charged
   for (;;) {
     xSemaphoreTake(audioLock, portMAX_DELAY);
-    size_t n = player.copy();
+    size_t n;
+    if (player.isActive()) {
+      n = player.copy();
+    } else {
+      // The library's own silence goes out 2 bytes per write, which jams the
+      // DAC's DMA, so feed silence ourselves in whole blocks while paused.
+      dacOut.write(silence, sizeof(silence));
+      n = sizeof(silence);
+    }
     xSemaphoreGive(audioLock);
+    audioBytes += n;
     if (n == 0) vTaskDelay(1);
   }
 }
@@ -510,10 +521,14 @@ void setup() {
   AudioToolsLogger.begin(Serial, AudioToolsLogLevel::Warning);
   auto cfg = dacOut.defaultConfig(TX_MODE);
   cfg.channels = 2;  // both DACs: GPIO25 left, GPIO26 right
+  cfg.timeout = pdMS_TO_TICKS(200);  // never block forever, so the UI can't freeze on a DAC stall
   dacOut.begin(cfg);
 
   audioLock = xSemaphoreCreateMutex();
-  player.setSilenceOnInactive(true);  // hold the DAC at mid-rail while paused (no clicks)
+  // Both of these make the library write silence 2 bytes at a time, which jams
+  // the DAC; audioTask() writes the silence instead.
+  player.setSilenceOnInactive(false);
+  player.setAutoFade(false);
   player.setVolume(volume);
   player.setAutoNext(true);
   if (!tracks.empty()) player.begin(0, false);  // load first track, paused
@@ -523,11 +538,38 @@ void setup() {
   needRedraw = true;
 }
 
+// ---------------- Serial debug ----------------
+// Commands at 115200: p = play selected, n = next, j = toggle joystick log.
+bool joyLog = false;
+
+void serialDebug() {
+  static uint32_t lastLog = 0;
+  while (Serial.available()) {
+    char ch = Serial.read();
+    if (ch == 'p' && !tracks.empty()) { playIndex(cursor); screen = NOW_PLAYING; needRedraw = true; }
+    if (ch == 'n' && !tracks.empty()) { skip(+1); needRedraw = true; }
+    if (ch == 'j') joyLog = !joyLog;
+  }
+  if (millis() - lastLog >= 250) {
+    lastLog = millis();
+    if (joyLog)
+      Serial.printf("joy x=%4d y=%4d sw=%d\n", analogRead(JOY_X), analogRead(JOY_Y), digitalRead(JOY_SW));
+    static uint32_t lastBytes = 0;
+    uint32_t b = audioBytes;
+    if (playing) Serial.printf("audio: %u bytes/250ms, active=%d, track=%d, vol=%.2f\n",
+                               (unsigned)(b - lastBytes), (int)player.isActive(), source.index(), volume);
+    lastBytes = b;
+  }
+}
+
 void loop() {
   static uint32_t lastDraw = 0;
   static int lastIndex = -1;
+  serialDebug();
   Dir d = pollDir();
   Click c = pollClick();
+  if (d != NONE) Serial.printf("dir %d\n", (int)d);
+  if (c != NO_CLICK) Serial.printf("click %d\n", (int)c);
 
   if (!tracks.empty()) {
     if (screen == LIBRARY) {
