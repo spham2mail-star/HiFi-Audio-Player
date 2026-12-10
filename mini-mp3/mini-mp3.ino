@@ -592,6 +592,9 @@ void setup() {
 // Commands at 115200: p = play selected, n = next, j = toggle joystick log,
 // t = toggle 440 Hz test tone, i = show each file's first audio bytes.
 bool joyLog = false;
+bool probeOn = false;  // serial 'm': measure the signal on PROBE_PIN
+uint32_t lastProbe = 0;
+#define PROBE_PIN 36   // VP: input-only ADC1 pin, unused by the player
 
 // Prints where the audio data starts in each file and its first bytes.
 // A real MP3 frame starts with FF Ex/Fx; anything else means the file isn't MP3.
@@ -623,6 +626,22 @@ void serialDebug() {
     if (ch == 'j') joyLog = !joyLog;
     if (ch == 't') { toneOn = !toneOn; Serial.printf("test tone %s\n", toneOn ? "on" : "off"); }
     if (ch == 'i') dumpFileInfo();
+    if (ch == 'm') { probeOn = !probeOn; Serial.printf("probe %s\n", probeOn ? "on" : "off"); }
+  }
+  // Probe: a jumper from any point in the output stage to VP (GPIO36, input
+  // only) shows whether the audio signal reaches that point.
+  if (probeOn && millis() - lastProbe >= 500) {
+    lastProbe = millis();
+    int mn = 99999, mx = 0;
+    long sum = 0;
+    const int N = 2000;
+    for (int k = 0; k < N; k++) {
+      int v = analogReadMilliVolts(PROBE_PIN);
+      mn = min(mn, v);
+      mx = max(mx, v);
+      sum += v;
+    }
+    Serial.printf("probe GPIO36: min %d mV, avg %ld mV, max %d mV, swing %d mV\n", mn, sum / N, mx, mx - mn);
   }
   if (joyLog && millis() - lastJoy >= 250) {
     lastJoy = millis();
