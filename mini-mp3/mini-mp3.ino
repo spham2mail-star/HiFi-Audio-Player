@@ -56,6 +56,10 @@ const float VOLUME_STEP    = 0.05f;
 const float VOLUME_MAX     = 1.0f;
 const size_t MAX_TRACKS    = 300;
 
+// Declared up here so the Arduino-generated prototypes can see them.
+enum Dir { NONE, UP, DOWN, LEFT, RIGHT };
+enum Click { NO_CLICK, SHORT_CLICK, LONG_CLICK };
+
 // ---------------- Track list ----------------
 struct Track {
   String path;
@@ -360,7 +364,6 @@ void redraw() {
 }
 
 // ---------------- Joystick ----------------
-enum Dir { NONE, UP, DOWN, LEFT, RIGHT };
 
 Dir readDir() {
   int x = analogRead(JOY_X);
@@ -396,8 +399,6 @@ Dir pollDir() {
   }
   return NONE;
 }
-
-enum Click { NO_CLICK, SHORT_CLICK, LONG_CLICK };
 
 Click pollClick() {
   static bool down = false, longFired = false;
