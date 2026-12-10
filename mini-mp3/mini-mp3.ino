@@ -14,6 +14,13 @@
  *   Library:     up/down scroll, click = play, right = Now Playing
  *   Now Playing: up/down volume, click = pause/resume, right = next,
  *                left = previous track, hold click = back to Library
+ *
+ * Cover-flow UI: if the card has /cf/lib.txt (made on the PC by
+ * coverflow/render.py) the player shows the pre-rendered album screens instead:
+ *   Albums:      up/down = previous/next album, click or right = open,
+ *                left = back to Now Playing (resumes)
+ *   Track list:  up/down = pick, click or right = play, left / hold = albums
+ *   Now Playing: as above; hold click pauses and returns to the track list
  */
 
 #include <Arduino.h>
@@ -662,6 +669,8 @@ void skip(int offset) {
   marqueeStart = millis();
 }
 
+#include "coverflow.h"
+
 // ---------------- Setup / loop ----------------
 void showMessage(const char *line1, const char *line2 = "") {
   Serial.printf("%s %s\n", line1, line2);
@@ -724,7 +733,13 @@ void setup() {
     showMessage("SD card error", "Check wiring/FAT32");
     while (true) delay(1000);
   }
-  scanTracks();
+  if (cf::begin()) {
+    // Pre-rendered UI: the classic Now Playing text canvas isn't needed, give its RAM back.
+    delete blockCanvas;
+    blockCanvas = nullptr;
+  } else {
+    scanTracks();
+  }
   Serial.printf("Found %u tracks\n", (unsigned)tracks.size());
   for (auto &t : tracks) Serial.printf("  %s | %s | %s\n", t.title.c_str(), t.artist.c_str(), t.album.c_str());
 
@@ -758,6 +773,7 @@ void setup() {
   // Core 0 is free with Wi-Fi off; the UI loop stays on core 1.
   xTaskCreatePinnedToCore(audioTask, "audio", 8192, nullptr, 5, nullptr, 0);
   needRedraw = true;
+  if (cf::active && haveDisplay) cf::start();
 }
 
 // ---------------- Serial debug ----------------
@@ -841,6 +857,14 @@ void loop() {
   Click c = pollClick();
   if (d != NONE) Serial.printf("dir %d\n", (int)d);
   if (c != NO_CLICK) Serial.printf("click %d\n", (int)c);
+
+  if (cf::active && haveDisplay) {
+    cf::update(d, c);
+    cf::tick();
+    readBattery();
+    delay(5);
+    return;
+  }
 
   if (!tracks.empty()) {
     if (screen == LIBRARY) {
