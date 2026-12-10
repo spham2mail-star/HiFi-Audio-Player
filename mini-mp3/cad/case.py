@@ -1,77 +1,119 @@
 """
-Mini MP3 player case: parametric CadQuery model.
+Mini MP3 player case v2: 2.0" ST7789 TFT, PCM5102A DAC, LiPo + TP4056 + MT3608.
+Parametric CadQuery model.
 
 Run:  python case.py            (writes STEP + STL into ./out)
 Coordinates (mm): X = width (0 = centre), Y = height (0 = bottom outer edge,
 +Y = top), Z = depth (0 = back outer face, D = front face).
 Front shell = Z >= SPLIT, back shell = Z < SPLIT.
 Values marked (est) are typical-module guesses: measure and edit.
+
+Layout, front view:
+  top edge:    ESP32 USB-C (left), DAC headphone jack (right)
+  upper face:  TFT window          behind it: perfboard -> ESP32 + DAC (hang on
+                                   female headers) -> MT3608 boost on the back
+  lower face:  joystick            behind it: TP4056 + SD module on top of the LiPo
+  bottom edge: TP4056 charge port (left), SD card slot (right)
+  right side:  power slide switch
 """
+import math
 import os
 import cadquery as cq
 
-# ---------------- Case ----------------
-W, H, D = 60.0, 120.0, 28.0
+# ---------------- Stack-up (sets the depth) ----------------
 WALL = 2.0
-R_CORNER = 8.0          # plan-view corner radius
-SPLIT = 12.0            # back shell 0..12, front shell 12..28
-CLR = 0.2               # general fit clearance
-FACE_IN = D - WALL      # inner surface of the face (26)
-BACK_IN = WALL          # inner surface of the back (2)
-IX, IY0, IY1 = W / 2 - WALL, WALL, H - WALL   # interior: |x| < 28, 2 < y < 118
+HDR_H = 8.5             # female header height under ESP32 / DAC (2.5 if soldered flat)
+PB_T = 1.6
+TFT_T = 4.0             # TFT glass + PCB (est)
+TFT_GAP = 4.0           # TFT back to perfboard front: room for the TFT's pins + wires
+ESP_PARTS = 3.3         # WROOM can / USB-C height under the ESP32 PCB
+MT_H = 6.0              # MT3608 incl. trimmer (est)
 
-# ---------------- OLED 0.96" (glass 25x20 measured; rest est) ----------------
-OLED_W, OLED_H, OLED_T = 27.3, 27.8, 3.0
-OLED_CY = 100.1
-WIN_W, WIN_H, WIN_DY = 24.0, 14.0, 0.0       # window; WIN_DY = active-area offset (est)
+D = math.ceil(WALL + MT_H + 0.5 + ESP_PARTS + 1.6 + HDR_H + PB_T + TFT_GAP + TFT_T + WALL)
+W, H = 60.0, 130.0
+R_CORNER = 8.0
+CLR = 0.2
+FACE_IN = D - WALL
+BACK_IN = WALL
+IX, IY0, IY1 = W / 2 - WALL, WALL, H - WALL
+SPLIT = 13.0
 
-# ---------------- Joystick (board 38 x 25 measured, rotated: long side along X) ----------------
-JOY_W, JOY_H, JOY_T = 38.0, 25.0, 1.6
-JOY_CX, JOY_CY = 0.0, 19.0
-STICK_DX, STICK_DY = 0.0, 0.0                # stick offset from board centre (est)
-FACE_ABOVE_JOY = 11.7                        # face outer above joystick board top
-JOY_TOP = D - FACE_ABOVE_JOY                 # board top face z (16.3)
-JOY_HOLE_D = 16.0
+# ---------------- TFT 2.0" ST7789 module (est 36 x 58), pin header at the top ----------------
+TFT_W, TFT_H = 36.0, 58.0
+TFT_CY = IY1 - 3.0 - TFT_H / 2                # 3 mm below the top wall
+ACT_W, ACT_H = 30.6, 40.8                     # active area of a 2.0" 240x320
+ACT_DY = -3.0                                 # active-area centre vs module centre (est; away from the pins)
+WIN_W, WIN_H = ACT_W + 1.0, ACT_H + 1.0
+TFT_BACK = FACE_IN - TFT_T
 
-# ---------------- Perfboard 28 x 18 holes ----------------
-PB_W, PB_H, PB_T = 18 * 2.54, 28 * 2.54, 1.6  # 45.7 x 71.1
-PB_TOP_Y = 116.0
-PB_FRONT = 19.0                               # solder side (faces OLED)
-PB_BACK = PB_FRONT - PB_T                     # component side (faces back), 17.4
+# ---------------- Perfboard (cut to 50 x 62) ----------------
+PB_W, PB_H = 50.0, 62.0
+PB_TOP_Y = IY1 - 1.0
+PB_Y0 = PB_TOP_Y - PB_H
+PB_FRONT = TFT_BACK - TFT_GAP
+PB_BACK = PB_FRONT - PB_T
 
-# ---------------- ESP32 DevKit 30-pin (hangs behind perfboard on female headers) ----------------
+# ---------------- ESP32 DevKit 30-pin, USB-C at the top ----------------
 ESP_W, ESP_L = 28.5, 51.0
-ESP_CX = -5.0
-ESP_TOP_Y = 116.5
-HDR_H = 8.5
-ESP_PCB_FRONT = PB_BACK - HDR_H               # 8.9
-ESP_PCB_BACK = ESP_PCB_FRONT - 1.6            # 7.3
-ESP_PARTS = 3.3                               # WROOM can / USB-C height
+ESP_X0 = -PB_W / 2 + 0.5
+ESP_CX = ESP_X0 + ESP_W / 2
+ESP_TOP_Y = IY1 - 1.5
+ESP_PCB_FRONT = PB_BACK - HDR_H
+ESP_PCB_BACK = ESP_PCB_FRONT - 1.6
+USB_CZ = ESP_PCB_BACK - 1.6
 USB_W, USB_H = 13.0, 7.0
-USB_CZ = ESP_PCB_BACK - 3.2 / 2               # centre of the USB-C port
 
-# ---------------- microSD module (est 42 x 24), card slot faces the bottom wall ----------------
-SD_W, SD_L, SD_T = 24.0, 42.0, 1.6
-SD_Y0 = 2.5
-SD_PCB_Z = BACK_IN + 1.5                      # sits on 1.5 mm shoulders
-SLOT_W, SLOT_H = 14.0, 3.0
-SLOT_CZ = SD_PCB_Z + SD_T + 1.3
-
-# ---------------- Jack (est 12 long x 6 wide x 5 tall), barrel along Y ----------------
-JACK_L, JACK_W, JACK_T = 12.0, 6.0, 5.0
-JACK_CX = 19.0
-JACK_CZ = 21.8
+# ---------------- PCM5102A board (est 20 x 32), jack at its top edge ----------------
+DAC_W, DAC_L = 20.0, 32.0
+DAC_X0 = ESP_X0 + ESP_W + 1.0
+DAC_TOP_Y = IY1 - 2.0
+DAC_PCB_FRONT = PB_BACK - HDR_H
+DAC_PCB_BACK = DAC_PCB_FRONT - 1.6
+JACK_H = 5.0
+JACK_CX = DAC_X0 + DAC_W / 2
+JACK_CZ = DAC_PCB_BACK - JACK_H / 2
 JACK_HOLE = 6.5
 
-# ---------------- Snap hooks ----------------
-HOOK_YS = (40.0, 100.0)
-HOOK_W, HOOK_T = 8.0, 1.5
-HOOK_TIP = 25.2
-BUMP_Z0, BUMP_Z1, BUMP_OUT = 22.4, 23.4, 0.8
-LIP_H = 1.5
+# ---------------- MT3608 boost (est 17 x 37 x 6) behind the ESP32 ----------------
+MT_W, MT_L = 17.0, 37.0
+MT_X0, MT_Y0 = ESP_X0 + 2, PB_Y0 + 14
 
-# ---------------- Rail segments along the perfboard edges (gaps at the hooks) ----------------
-RAIL_SEGS = [(48.0, 92.0), (106.0, 111.0)]   # right upper segment omitted: the jack pocket supports that corner
+# ---------------- LiPo 603450 (6 x 34 x 50), flat on the back ----------------
+BAT_W, BAT_L, BAT_T = 50.0, 34.0, 6.0
+BAT_Y0 = 5.0
+BAT_TOP = BACK_IN + BAT_T
+
+# ---------------- TP4056 (est 17 x 26 x 4.5 incl. USB) and SD module (24 x 42) on the battery ----------------
+TP_W, TP_L, TP_PCB, TP_PORT_H = 17.0, 26.0, 1.6, 3.2
+TP_X0 = -23.0
+PORT_CZ = BAT_TOP + 0.3 + TP_PCB + TP_PORT_H / 2
+SD_W, SD_L = 24.0, 42.0
+SD_X0 = TP_X0 + TP_W + 2.0
+SLOT_W, SLOT_H = 14.0, 3.0
+SLOT_CZ = BAT_TOP + 0.3 + 1.6 + 1.3
+
+# ---------------- Joystick (board 38 x 25 measured, rotated 90 deg) ----------------
+JOY_W, JOY_H, JOY_T = 38.0, 25.0, 1.6
+JOY_CX, JOY_CY = 0.0, PB_Y0 - 22.0
+STICK_DX, STICK_DY = 0.0, 0.0                 # stick offset from board centre (est)
+FACE_ABOVE_JOY = 11.7
+JOY_TOP = D - FACE_ABOVE_JOY
+JOY_HOLE_D = 16.0
+
+# ---------------- Slide switch on the right wall ----------------
+SW_Y, SW_CZ = 22.0, BAT_TOP + 5.0
+SW_BODY = (8.8, 4.0, 4.0)                     # along Y, along X (into the case), along Z (est SS12D00)
+SW_SLOT = (6.0, 3.0)                          # lever slot (Y x Z)
+
+# ---------------- Snap hooks ----------------
+HOOK_YS = (PB_Y0 - 9.0, PB_Y0 + 20.0)
+HOOK_W, HOOK_T = 8.0, 1.5
+HOOK_TIP = FACE_IN - 0.8
+BUMP_Z1 = HOOK_TIP - 1.8
+BUMP_Z0 = BUMP_Z1 - 1.0
+BUMP_OUT = 0.8
+LIP_H = 1.5
+RAIL_SEGS = [(PB_Y0 + 1, HOOK_YS[1] - 6), (HOOK_YS[1] + 6, PB_TOP_Y)]
 
 
 def box(x0, x1, y0, y1, z0, z1):
@@ -91,10 +133,8 @@ def cyl_y(d, x, z, y0, y1):
 
 
 def l_post(cx, cy, sx, sy, z0, z1, leg=4.0, t=1.2):
-    """L-shaped corner locator just outside a board corner at (cx, cy).
-    sx, sy = +1/-1: which way is 'outside' the board."""
-    xa = cx + sx * CLR
-    ya = cy + sy * CLR
+    """L-shaped corner locator just outside a board corner (sx, sy = which way is outside)."""
+    xa, ya = cx + sx * CLR, cy + sy * CLR
     a = box(min(xa, xa + sx * t), max(xa, xa + sx * t),
             min(ya - sy * leg, ya + sy * t), max(ya - sy * leg, ya + sy * t), z0, z1)
     b = box(min(xa - sx * leg, xa + sx * t), max(xa - sx * leg, xa + sx * t),
@@ -102,154 +142,156 @@ def l_post(cx, cy, sx, sy, z0, z1, leg=4.0, t=1.2):
     return a.union(b)
 
 
+def side_clips(shell, cx, cy, half_w, catch_z, bottom_z, along="x", w=6.0, t=0.8, bump=0.5):
+    """Two cantilever clips hanging from the face that catch a board's back face."""
+    for s in (-1, 1):
+        if along == "x":
+            xo = cx + s * (half_w + CLR)
+            arm = box(min(xo, xo + s * t), max(xo, xo + s * t), cy - w / 2, cy + w / 2, bottom_z, FACE_IN + 0.01)
+            pts = [(xo, catch_z), (xo - s * bump, catch_z), (xo, bottom_z)]
+            bmp = cq.Workplane("XZ", origin=(0, cy + w / 2, 0)).polyline(pts).close().extrude(w)
+        else:
+            yo = cy + s * (half_w + CLR)
+            arm = box(cx - w / 2, cx + w / 2, min(yo, yo + s * t), max(yo, yo + s * t), bottom_z, FACE_IN + 0.01)
+            pts = [(yo, catch_z), (yo - s * bump, catch_z), (yo, bottom_z)]
+            bmp = (cq.Workplane("YZ", origin=(cx - w / 2, 0, 0)).polyline(pts).close().extrude(w))
+        shell = shell.union(arm).union(bmp)
+    return shell
+
+
 # ======================= Shell blanks =======================
 outer = rrect(W, H, R_CORNER, 0, D)
 outer = outer.faces(">Z").edges().fillet(2.0).faces("<Z").edges().fillet(1.0)
 inner = rrect(W - 2 * WALL, H - 2 * WALL, R_CORNER - WALL, BACK_IN, FACE_IN)
 hollow = outer.cut(inner)
-front = hollow.intersect(box(-50, 50, -10, 130, SPLIT, D + 1))
-back = hollow.intersect(box(-50, 50, -10, 130, -1, SPLIT))
+front = hollow.intersect(box(-50, 50, -10, H + 10, SPLIT, D + 1))
+back = hollow.intersect(box(-50, 50, -10, H + 10, -1, SPLIT))
 
 # ======================= FRONT SHELL =======================
-# OLED window, 45 deg chamfer on the outside
-win_cy = OLED_CY + WIN_DY
+# TFT window with 45 deg chamfer outside
+win_cy = TFT_CY + ACT_DY
 win = (cq.Workplane("XY").workplane(offset=FACE_IN - 0.1).center(0, win_cy)
-       .rect(WIN_W, WIN_H).workplane(offset=WALL + 0.2 - 0.1)
+       .rect(WIN_W, WIN_H).workplane(offset=WALL + 0.1)
        .rect(WIN_W + 2.4, WIN_H + 2.4).loft())
 front = front.cut(win)
 
-# OLED corner locators + two side clips
-ox0, ox1 = -OLED_W / 2, OLED_W / 2
-oy0, oy1 = OLED_CY - OLED_H / 2, OLED_CY + OLED_H / 2
-oz_back = FACE_IN - OLED_T
-for cx, sx in ((ox0, -1), (ox1, 1)):
-    for cy, sy in ((oy0, -1), (oy1, 1)):
-        front = front.union(l_post(cx, cy, sx, sy, oz_back - 0.8, FACE_IN + 0.01))
-CLIP_T, CLIP_W, CLIP_BUMP = 0.8, 6.0, 0.5
-clip_bot = PB_FRONT + 0.6
-for sx in (-1, 1):
-    xo = sx * (OLED_W / 2 + CLR)
-    arm = box(min(xo, xo + sx * CLIP_T), max(xo, xo + sx * CLIP_T),
-              OLED_CY - CLIP_W / 2, OLED_CY + CLIP_W / 2, clip_bot, FACE_IN + 0.01)
-    # catch: flat face at the PCB back, ramp toward the tip
-    pts = [(xo, oz_back - 0.1), (xo - sx * CLIP_BUMP, oz_back - 0.1), (xo, clip_bot)]
-    bump = (cq.Workplane("XZ", origin=(0, OLED_CY + CLIP_W / 2, 0))
-            .polyline(pts).close().extrude(CLIP_W))
-    front = front.union(arm).union(bump)
+# TFT locators + clips
+tx0, tx1 = -TFT_W / 2, TFT_W / 2
+ty0, ty1 = TFT_CY - TFT_H / 2, TFT_CY + TFT_H / 2
+for cx, sx in ((tx0, -1), (tx1, 1)):
+    for cy, sy in ((ty0, -1), (ty1, 1)):
+        front = front.union(l_post(cx, cy, sx, sy, TFT_BACK - 0.8, FACE_IN + 0.01))
+front = side_clips(front, 0, TFT_CY, TFT_W / 2, TFT_BACK - 0.1, PB_FRONT + 0.6, "x")
 
-# Joystick: face opening + corner posts with shoulders (board is clamped from behind)
+# Joystick opening + corner posts with shoulders + two clips on its long edges
 stick_x, stick_y = JOY_CX + STICK_DX, JOY_CY + STICK_DY
 front = front.cut(cq.Workplane("XY").workplane(offset=FACE_IN - 1)
                   .center(stick_x, stick_y).circle(JOY_HOLE_D / 2).extrude(WALL + 2))
-front = front.cut(cq.Workplane("XY").workplane(offset=D - 0.8)
-                  .center(stick_x, stick_y).circle(JOY_HOLE_D / 2 + 0.8).extrude(2))  # chamfer-ish relief
 jx0, jx1 = JOY_CX - JOY_W / 2, JOY_CX + JOY_W / 2
 jy0, jy1 = JOY_CY - JOY_H / 2, JOY_CY + JOY_H / 2
 for cx, sx in ((jx0, -1), (jx1, 1)):
     for cy, sy in ((jy0, -1), (jy1, 1)):
         front = front.union(l_post(cx, cy, sx, sy, JOY_TOP - JOY_T - 0.5, FACE_IN + 0.01))
-        # shoulder: 2.5 mm square pad over the board corner, stops at the board's top face
-        px0 = cx - sx * 2.5 if sx > 0 else cx
-        py0 = cy - sy * 2.5 if sy > 0 else cy
+        px0 = cx - 2.5 if sx > 0 else cx
+        py0 = cy - 2.5 if sy > 0 else cy
         front = front.union(box(px0, px0 + 2.5, py0, py0 + 2.5, JOY_TOP, FACE_IN + 0.01))
+front = side_clips(front, JOY_CX - 8, JOY_CY, JOY_H / 2, JOY_TOP - JOY_T - 0.1,
+                   JOY_TOP - JOY_T - 1.6, "y", w=6.0, t=1.0, bump=0.6)
 
-# Perfboard ledge rails: the solder side rests on these at z = PB_FRONT
-pb_y0 = PB_TOP_Y - PB_H
+# Perfboard ledges (solder side rests on them)
 for sx in (-1, 1):
-    for (ya, yb) in (RAIL_SEGS if sx < 0 else RAIL_SEGS[:1]):
+    for (ya, yb) in RAIL_SEGS:
         xa, xb = sx * (PB_W / 2 - 1.0), sx * (IX + 0.5)
         front = front.union(box(min(xa, xb), max(xa, xb), ya, yb, PB_FRONT, FACE_IN + 0.01))
 
-# Jack pocket (open toward the back; the perfboard closes it) + hole in top wall
-jk_x0, jk_x1 = JACK_CX - JACK_W / 2 - CLR, JACK_CX + JACK_W / 2 + CLR
-jk_z0, jk_z1 = JACK_CZ - JACK_T / 2 - CLR, JACK_CZ + JACK_T / 2 + CLR
-jk_y0 = IY1 - JACK_L - CLR
-pocket_outer = box(jk_x0 - 1.2, jk_x1 + 1.2, jk_y0 - 1.2, IY1 + 0.5, PB_FRONT, FACE_IN + 0.01)
-pocket_inner = box(jk_x0, jk_x1, jk_y0, IY1 + 1, PB_FRONT, FACE_IN - 0.0)
-front = front.union(pocket_outer).cut(pocket_inner.intersect(box(-50, 50, 0, 130, PB_FRONT, jk_z1)))
-front = front.cut(box(jk_x0, jk_x1, jk_y0, IY1 + 1, PB_FRONT, jk_z1))
-front = front.cut(cyl_y(JACK_HOLE, JACK_CX, JACK_CZ, IY1 - 1, H + 1))
-front = front.cut(cq.Workplane("XZ", origin=(0, H + 0.01, 0)).center(JACK_CX, JACK_CZ)
-                  .circle(4.5).extrude(1.0))                      # 9 mm counterbore, 1 mm deep
-
-# Hook windows in the front shell side walls
+# Hook windows
 for sx in (-1, 1):
     for hy in HOOK_YS:
         x0, x1 = (IX - 0.5, W / 2 + 1) if sx > 0 else (-W / 2 - 1, -IX + 0.5)
         front = front.cut(box(x0, x1, hy - HOOK_W / 2 - 0.2, hy + HOOK_W / 2 + 0.2,
                               BUMP_Z0 - 0.2, HOOK_TIP + 0.2))
 
-# USB-C opening (top wall) may reach above the split: cut from both shells
+# ======================= openings through both shells =======================
 usb = box(ESP_CX - USB_W / 2, ESP_CX + USB_W / 2, IY1 - 1, H + 1,
           USB_CZ - USB_H / 2, USB_CZ + USB_H / 2).edges("|Y").fillet(1.5)
-front = front.cut(usb)
+jack = cyl_y(JACK_HOLE, JACK_CX, JACK_CZ, IY1 - 1, H + 1)
+jack_cb = cq.Workplane("XZ", origin=(0, H + 0.01, 0)).center(JACK_CX, JACK_CZ).circle(4.5).extrude(1.0)
+tp_port = box(TP_X0 + TP_W / 2 - 6.5, TP_X0 + TP_W / 2 + 6.5, -1, IY0 + 1,
+              PORT_CZ - 3.5, PORT_CZ + 3.5).edges("|Y").fillet(1.5)
+sd_slot = box(SD_X0 + SD_W / 2 - SLOT_W / 2, SD_X0 + SD_W / 2 + SLOT_W / 2, -1, IY0 + 1,
+              SLOT_CZ - SLOT_H / 2, SLOT_CZ + SLOT_H / 2)
+sd_notch = (cq.Workplane("XZ", origin=(0, 0.01, 0)).center(SD_X0 + SD_W / 2, SLOT_CZ)
+            .ellipse(9, 4).extrude(-1.0))
+sw_slot = box(IX - 1, W / 2 + 1, SW_Y - SW_SLOT[0] / 2, SW_Y + SW_SLOT[0] / 2,
+              SW_CZ - SW_SLOT[1] / 2, SW_CZ + SW_SLOT[1] / 2)
+for cut in (usb, jack, jack_cb, tp_port, sd_slot, sd_notch, sw_slot):
+    front = front.cut(cut)
+    back = back.cut(cut)
 
 # ======================= BACK SHELL =======================
-back = back.cut(usb)
+# Alignment lips along the two long walls only (the short walls carry ports)
+for sx in (-1, 1):
+    xo = sx * (IX - CLR)
+    back = back.union(box(min(xo, xo - sx * 1.0), max(xo, xo - sx * 1.0), 20, H - 20, SPLIT - 1, SPLIT + LIP_H))
+    # root strip below the split ties the lip and hook arms into the wall
+    back = back.union(box(min(xo - sx * 1.5, sx * (IX + 0.5)), max(xo - sx * 1.5, sx * (IX + 0.5)),
+                          20, H - 20, SPLIT - 3, SPLIT))
 
-# Lip ring that slides inside the front shell
-lip = (rrect(W - 2 * WALL - 2 * CLR, H - 2 * WALL - 2 * CLR, R_CORNER - WALL - CLR, SPLIT - 1, SPLIT + LIP_H)
-       .cut(rrect(W - 2 * WALL - 2 * CLR - 2.0, H - 2 * WALL - 2 * CLR - 2.0,
-                  R_CORNER - WALL - CLR - 1.0, SPLIT - 2, SPLIT + LIP_H + 1)))
-back = back.union(lip)
-
-# Cantilever snap hooks
 for sx in (-1, 1):
     for hy in HOOK_YS:
-        xo = sx * (IX - CLR)                     # outer face of the arm
+        xo = sx * (IX - CLR)
         xi = xo - sx * HOOK_T
         arm = box(min(xo, xi), max(xo, xi), hy - HOOK_W / 2, hy + HOOK_W / 2, SPLIT - 1, HOOK_TIP)
         pts = [(xo, BUMP_Z0), (xo + sx * BUMP_OUT, BUMP_Z0), (xo + sx * BUMP_OUT, BUMP_Z1), (xo, HOOK_TIP)]
-        bump = (cq.Workplane("XZ", origin=(0, hy + HOOK_W / 2, 0))
-                .polyline(pts).close().extrude(HOOK_W))
+        bump = cq.Workplane("XZ", origin=(0, hy + HOOK_W / 2, 0)).polyline(pts).close().extrude(HOOK_W)
         back = back.union(arm).union(bump)
 
-# Perfboard clamp ribs (press on the component side, outside the ESP32/parts area)
+# Battery pocket: 3 mm ribs around the cell
+bx0, bx1, by0, by1 = -BAT_W / 2 - CLR, BAT_W / 2 + CLR, BAT_Y0 - CLR, BAT_Y0 + BAT_L + CLR
+for rib in (box(bx0 - 1.2, bx0, by0 + 4, by1 - 4, BACK_IN - 0.01, BACK_IN + 3),
+            box(bx1, bx1 + 1.2, by0 + 4, by1 - 4, BACK_IN - 0.01, BACK_IN + 3),
+            box(-15, 15, by1, by1 + 1.2, BACK_IN - 0.01, BACK_IN + 3)):
+    back = back.union(rib)
+
+# Guides on the bottom wall that line up the TP4056 port and SD slot (boards sit on the battery, taped)
+for gx in (TP_X0 - 1.2, TP_X0 + TP_W, SD_X0 - 1.2, SD_X0 + SD_W):
+    back = back.union(box(gx, gx + 1.2, IY0 - 0.01, IY0 + 5, BAT_TOP + 0.3, SPLIT - 0.5))
+
+# MT3608 pocket ribs behind the ESP32
+mx0, mx1, my0, my1 = MT_X0 - CLR, MT_X0 + MT_W + CLR, MT_Y0 - CLR, MT_Y0 + MT_L + CLR
+for rib in (box(mx0 - 1.2, mx0, my0, my1, BACK_IN - 0.01, BACK_IN + 2.5),
+            box(mx1, mx1 + 1.2, my0, my1, BACK_IN - 0.01, BACK_IN + 2.5),
+            box(mx0 - 1.2, mx1 + 1.2, my0 - 1.2, my0, BACK_IN - 0.01, BACK_IN + 2.5)):
+    back = back.union(rib)
+
+# Perfboard clamp posts at the two bottom corners (outside the ESP32 / DAC footprints)
 for sx in (-1, 1):
-    for (ya, yb) in (RAIL_SEGS if sx < 0 else RAIL_SEGS[:1]):
-        xa, xb = sx * (PB_W / 2 - 1.5), sx * (IX - CLR - 0.5)
-        back = back.union(box(min(xa, xb), max(xa, xb), ya, yb, BACK_IN - 0.01, PB_BACK - CLR))
+    x0 = sx * (PB_W / 2 - 4.0)
+    back = back.union(box(min(x0, sx * (PB_W / 2 - 0.5)), max(x0, sx * (PB_W / 2 - 0.5)),
+                          PB_Y0 + 0.5, PB_Y0 + 4.0, BACK_IN - 0.01, PB_BACK - CLR))
 
-# Joystick back posts at the board corners (outside the SD module)
-for cx, sx in ((jx0, -1), (jx1, 1)):
-    for cy, sy in ((jy0, -1), (jy1, 1)):
-        px0 = cx - sx * 3.0 if sx > 0 else cx
-        py0 = cy - sy * 3.0 if sy > 0 else cy
-        back = back.union(box(px0, px0 + 3.0, py0, py0 + 3.0, BACK_IN - 0.01, JOY_TOP - JOY_T - CLR))
+# Slide-switch pocket on the right wall
+sbx = IX - SW_BODY[1] - CLR
+back = back.union(box(sbx - 1.2, IX - CLR, SW_Y - SW_BODY[0] / 2 - 1.4, SW_Y + SW_BODY[0] / 2 + 1.4,
+                      SW_CZ - SW_BODY[2] / 2 - 1.2, SW_CZ + SW_BODY[2] / 2 + 1.2))
+back = back.cut(box(sbx, IX + 0.02, SW_Y - SW_BODY[0] / 2 - CLR, SW_Y + SW_BODY[0] / 2 + CLR,
+                    SW_CZ - SW_BODY[2] / 2 - CLR, SW_CZ + SW_BODY[2] / 2 + CLR))
+back = back.cut(sw_slot)
 
-# SD module: corner locators with 1.5 mm shoulders, card slot in the bottom wall
-sx0, sx1 = -SD_W / 2, SD_W / 2
-sy0, sy1 = SD_Y0, SD_Y0 + SD_L
-for cx, ssx in ((sx0, -1), (sx1, 1)):
-    for cy, ssy in ((sy0, -1), (sy1, 1)):
-        if ssy < 0:
-            continue   # slot end sits against the bottom wall
-        back = back.union(l_post(cx, cy, ssx, ssy, BACK_IN - 0.01, SD_PCB_Z + SD_T + 1.0))
-        px0 = cx - ssx * 2.5 if ssx > 0 else cx
-        back = back.union(box(px0, px0 + 2.5, cy - 2.5, cy, BACK_IN - 0.01, SD_PCB_Z))
-back = back.union(box(sx0, sx0 + 2.5, sy0 + 2, sy0 + 4.5, BACK_IN - 0.01, SD_PCB_Z))
-back = back.union(box(sx1 - 2.5, sx1, sy0 + 2, sy0 + 4.5, BACK_IN - 0.01, SD_PCB_Z))
-slot = box(-SLOT_W / 2, SLOT_W / 2, -1, IY0 + 1, SLOT_CZ - SLOT_H / 2, SLOT_CZ + SLOT_H / 2)
-back = back.cut(slot)
-# finger notch under the slot
-back = back.cut(cq.Workplane("XZ", origin=(0, 0.01, 0)).center(0, SLOT_CZ)
-                .ellipse(9, 4).extrude(-1.0).intersect(box(-20, 20, -1, 1.2, 0, SPLIT)))
-
-# ======================= THUMB CAP =======================
+# ======================= THUMB CAP + test pieces =======================
 STICK_A, STICK_B, SOCKET_CLR = 2.0, 1.0, 0.15
 CAP_D, CAP_T, BOSS_A, BOSS_B, BOSS_L, SOCKET_DEPTH = 18.0, 3.0, 5.0, 4.0, 6.0, 5.0
 
 
-def thumb_cap(gap_b=STICK_B + 2 * SOCKET_CLR, gap_a=STICK_A + 2 * SOCKET_CLR):
+def thumb_cap():
     disc = cq.Workplane("XY").circle(CAP_D / 2).extrude(CAP_T).edges(">Z").chamfer(0.6)
     boss = cq.Workplane("XY").rect(BOSS_A, BOSS_B).extrude(-BOSS_L)
-    sock = cq.Workplane("XY").workplane(offset=-BOSS_L).rect(gap_a, gap_b).extrude(SOCKET_DEPTH)
+    sock = (cq.Workplane("XY").workplane(offset=-BOSS_L)
+            .rect(STICK_A + 2 * SOCKET_CLR, STICK_B + 2 * SOCKET_CLR).extrude(SOCKET_DEPTH))
     return disc.union(boss).cut(sock)
 
 
 cap = thumb_cap()
-
-# Socket fit test: three slot widths 1.2 / 1.3 / 1.4 mm (labelled by notches 1/2/3)
 socket_test = None
 for i, wb in enumerate((1.2, 1.3, 1.4)):
     blk = (cq.Workplane("XY").rect(BOSS_A + 2, BOSS_B + 2).extrude(SOCKET_DEPTH + 1)
@@ -259,35 +301,38 @@ for i, wb in enumerate((1.2, 1.3, 1.4)):
     blk = blk.translate((i * 10, 0, 0))
     socket_test = blk if socket_test is None else socket_test.union(blk)
 
-# ======================= FIT-TEST COUPON =======================
-# Slices of the real shells: OLED area (window, locators, clips) and one hook + window.
-coupon_front = front.intersect(box(-22, 22, OLED_CY - 19, OLED_CY + 19, SPLIT, D + 1))
-hook_front = front.intersect(box(18, 31, 32, 48, SPLIT, D + 1))
-hook_back = back.intersect(box(18, 31, 32, 48, -1, D + 1))
+coupon_tft = front.intersect(box(-24, 24, TFT_CY - 33, TFT_CY + 33, SPLIT, D + 1))
+hook_front = front.intersect(box(18, 31, HOOK_YS[0] - 8, HOOK_YS[0] + 8, SPLIT, D + 1))
+hook_back = back.intersect(box(18, 31, HOOK_YS[0] - 8, HOOK_YS[0] + 8, -1, D + 1))
 
 
-# ======================= Module envelopes (for the interference check) =======================
+# ======================= Module envelopes =======================
 def envelopes():
-    env = {}
-    env["oled"] = box(ox0, ox1, oy0, oy1, oz_back, FACE_IN)
-    env["joystick_board"] = box(jx0, jx1, jy0, jy1, JOY_TOP - JOY_T, JOY_TOP)
-    env["perfboard"] = box(-PB_W / 2, PB_W / 2, pb_y0, PB_TOP_Y, PB_BACK, PB_FRONT)
-    env["esp32"] = box(ESP_CX - ESP_W / 2, ESP_CX + ESP_W / 2, ESP_TOP_Y - ESP_L, ESP_TOP_Y,
-                       ESP_PCB_BACK - ESP_PARTS, PB_BACK)
-    env["sd_module"] = box(sx0, sx1, sy0, sy1, SD_PCB_Z, SD_PCB_Z + SD_T + 2.6)
-    env["jack"] = box(JACK_CX - JACK_W / 2, JACK_CX + JACK_W / 2, IY1 - JACK_L, IY1,
-                      JACK_CZ - JACK_T / 2, JACK_CZ + JACK_T / 2)
-    return env
+    e = {}
+    e["tft"] = box(tx0, tx1, ty0, ty1, TFT_BACK, FACE_IN)
+    e["joystick_board"] = box(jx0, jx1, jy0, jy1, JOY_TOP - JOY_T - 2.0, JOY_TOP)   # incl. 2 mm of pins
+    e["joystick_block"] = box(JOY_CX - 6.5, JOY_CX + 6.5, JOY_CY - 6.5, JOY_CY + 6.5, JOY_TOP, JOY_TOP + 6.4)
+    e["perfboard"] = box(-PB_W / 2, PB_W / 2, PB_Y0, PB_TOP_Y, PB_BACK, PB_FRONT)
+    e["esp32"] = box(ESP_X0, ESP_X0 + ESP_W, ESP_TOP_Y - ESP_L, ESP_TOP_Y, ESP_PCB_BACK - ESP_PARTS, PB_BACK)
+    e["dac"] = box(DAC_X0, DAC_X0 + DAC_W, DAC_TOP_Y - DAC_L, DAC_TOP_Y, DAC_PCB_BACK - JACK_H, PB_BACK)
+    e["mt3608"] = box(MT_X0, MT_X0 + MT_W, MT_Y0, MT_Y0 + MT_L, BACK_IN, BACK_IN + MT_H)
+    e["battery"] = box(-BAT_W / 2, BAT_W / 2, BAT_Y0, BAT_Y0 + BAT_L, BACK_IN, BAT_TOP)
+    e["tp4056"] = box(TP_X0, TP_X0 + TP_W, IY0 + 0.3, IY0 + 0.3 + TP_L, BAT_TOP + 0.3,
+                      BAT_TOP + 0.3 + TP_PCB + TP_PORT_H)
+    e["sd_module"] = box(SD_X0, SD_X0 + SD_W, IY0 + 0.3, IY0 + 0.3 + SD_L, BAT_TOP + 0.3, BAT_TOP + 0.3 + 4.5)
+    e["switch"] = box(IX - SW_BODY[1], IX, SW_Y - SW_BODY[0] / 2, SW_Y + SW_BODY[0] / 2,
+                      SW_CZ - SW_BODY[2] / 2, SW_CZ + SW_BODY[2] / 2)
+    return e
 
 
 if __name__ == "__main__":
+    print(f"Case {W:.0f} x {H:.0f} x {D} mm")
     out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "out")
     os.makedirs(out, exist_ok=True)
-    parts = {
-        "front_shell": front, "back_shell": back, "thumb_cap": cap,
-        "socket_test": socket_test, "coupon_oled": coupon_front,
-        "coupon_hook_front": hook_front, "coupon_hook_back": hook_back,
-    }
+    for f in os.listdir(out):
+        os.remove(os.path.join(out, f))
+    parts = {"front_shell": front, "back_shell": back, "thumb_cap": cap, "socket_test": socket_test,
+             "coupon_tft": coupon_tft, "coupon_hook_front": hook_front, "coupon_hook_back": hook_back}
     for name, part in parts.items():
         cq.exporters.export(part, os.path.join(out, name + ".step"))
         cq.exporters.export(part, os.path.join(out, name + ".stl"), tolerance=0.02, angularTolerance=0.1)
