@@ -22,12 +22,12 @@ bus = [('A14','A23','5V'),('B14','B24','GND'),('B24','R24','GND')]
 bridges = [('A13','A14'),('B13','B14'),('C13','C14'),('D13','D14'),('E13','E14'),('F13','F14'),
            ('I3','J3'),('I3','H3'),('I4','J4'),('I4','H4'),('I7','J7'),('I9','J9'),('I11','J11'),('I12','J12'),
            ('I13','J13'),('I16','J16'),('I17','J17'),
-           ('R3','Q3'),('Q3','P3'),('R4','Q4'),('Q4','P4'),('R5','Q5'),('R7','Q7'),('R8','Q8'),('R9','Q9'),('R10','Q10'),
+           ('R3','Q3'),('R5','Q5'),('R7','Q7'),('R8','Q8'),('R9','Q9'),('R10','Q10'),
            ('R11','Q11'),('R12','Q12'),('R13','Q13'),('R14','Q14'),('R15','Q15'),
            ('G15','G16'),('G19','G20'),('F19','G19'),('F20','G20'),('F19','F20')]
 # parts: (ref, kind, a, b, value)
 parts = [('C1','cer','A15','B15','100nF'),('C2','pol','A17','B17','100uF'),('C3','elec','A20','B20','10-22uF'),
-         ('C4','cer','P3','P4','100nF'),('R1','res','G16','G19','100k'),('R2','res','G20','G24','100k'),
+         ('C4','cer','A19','B19','100nF'),('R1','res','G16','G19','100k'),('R2','res','G20','G24','100k'),
          ('C5','cer','F20','F24','100nF')]
 # on-board insulated wires (module side)
 wires = [('A22','Q3','5V','5V to ESP32 VIN'),('H4','H24','GND','ESP32 GND'),('F19','Q15','BAT','batt sense to GPIO39'),
@@ -68,8 +68,8 @@ def panel(ox, oy, mirror, title, sub):
         o.append(f'<rect x="{x0}" y="{ya}" width="{x1-x0}" height="{yb-ya}" rx="5" fill="{fill}" fill-opacity="0.18" stroke="{stroke}" stroke-width="2" {"stroke-dasharray=\"7 5\"" if dash else ""}/>')
         o.append(f'<text x="{(x0+x1)/2}" y="{ya+18}" font-size="13" text-anchor="middle" fill="{stroke}" font-weight="700">{label}</text>')
     # module footprints (on module side; on screen side they are behind the board)
-    rect(-0.44,0.7,7.44,13.8,'#7b3fa0','#7b3fa0','PCM5102A (jack end up)')
-    rect(7.9,0.55,19.1,21.1,'#1f4e9a','#1f4e9a','ESP32 DevKit (USB-C end up)')
+    rect(-0.44,0.7,7.44,13.8,'#7b3fa0','#7b3fa0','PCM5102A, soldered flat')
+    rect(7.9,0.55,19.1,21.1,'#1f4e9a','#1f4e9a','ESP32, soldered flat (USB-C up)')
     # antenna zone
     xa,ya = xy((7.9,18.6)); xb,yb = xy((19.1,21.1)); x0,x1 = sorted([xa,xb])
     o.append(f'<rect x="{x0}" y="{ya}" width="{x1-x0}" height="{yb-ya}" fill="url(#hatch)" opacity="0.6"/>')
@@ -77,7 +77,7 @@ def panel(ox, oy, mirror, title, sub):
     # bus wires
     for a,b,n in bus:
         (x1,y1),(x2,y2) = xy(a),xy(b)
-        o.append(f'<line x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}" stroke="#aaa" stroke-width="7" stroke-linecap="round"/>')
+        o.append(f'<line x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}" stroke="#aaa" stroke-width="7" stroke-linecap="round" opacity="{1 if mirror else 0.3}"/>')
         o.append(f'<line x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}" stroke="{NET[n]}" stroke-width="2" stroke-dasharray="4 4"/>')
     # bridges
     for a,b in bridges:
@@ -129,10 +129,9 @@ def panel(ox, oy, mirror, title, sub):
     for a,b,n,t in wires:
         (x1,y1),(x2,y2) = xy(a),xy(b)
         if mirror:
-            for x,y in ((x1,y1),(x2,y2)):
-                o.append(f'<circle cx="{x}" cy="{y}" r="5" fill="{NET[n]}"/>')
-            continue
-        o.append(f'<line x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}" stroke="{NET[n]}" stroke-width="3.2" stroke-linecap="round" opacity="0.85"/>')
+            o.append(f'<line x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}" stroke="{NET[n]}" stroke-width="3.2" stroke-linecap="round" opacity="0.85"/>')
+        else:
+            o.append(f'<line x1="{x1}" y1="{y1}" x2="{x2}" y2="{y2}" stroke="{NET[n]}" stroke-width="1.5" stroke-dasharray="3 4" opacity="0.6"/>')
         for x,y in ((x1,y1),(x2,y2)):
             o.append(f'<circle cx="{x}" cy="{y}" r="5" fill="{NET[n]}"/>')
     # off-board ends
@@ -158,22 +157,22 @@ ox1, oy1 = 70, 140
 ox2 = ox1 + COLS*P + 150
 s = []
 s.append(panel(ox1, oy1, False, 'MODULE SIDE (faces back of case)',
-               'ESP32 + DAC plug in here. Columns A-R left to right, row 1 = top (USB-C end).'))
+               'ESP32 + DAC solder flat here. Row 1 = top (USB-C end). Dashed wires are on the other side.'))
 s.append(callouts(ox1, oy1))
 s.append(panel(ox2, oy1, True, 'SCREEN SIDE (solder side, faces TFT)',
-               'Board flipped: column A is on the RIGHT. Grey = solder bridges.'))
+               'Board flipped: column A is on the RIGHT. ALL wires, buses and bridges go on this side.'))
 
 # legend + off-board table
 lx, ly = ox2 + COLS*P + 80, oy1
 leg = [f'<text x="{lx}" y="{ly-62}" font-size="22" font-weight="700">Wire ends leaving the board</text>',
-       f'<text x="{lx}" y="{ly-40}" font-size="13" fill="#555">Open circles on the module side. Solder each end on the screen side.</text>']
+       f'<text x="{lx}" y="{ly-40}" font-size="13" fill="#555">Bring each wire round to the screen side; solder it there.</text>']
 yy = ly
 for h,n,t in off:
     leg.append(f'<circle cx="{lx+8}" cy="{yy-4}" r="6" fill="#fff" stroke="{NET[n]}" stroke-width="3.5"/>')
     leg.append(f'<text x="{lx+24}" y="{yy}" font-size="13"><tspan font-weight="700">{h}</tspan>  {t}</text>')
     yy += 21
 yy += 12
-leg.append(f'<text x="{lx}" y="{yy}" font-size="16" font-weight="700">On-board wires (24 AWG, insulated)</text>'); yy+=22
+leg.append(f'<text x="{lx}" y="{yy}" font-size="16" font-weight="700">On-board wires (screen side, 24 AWG)</text>'); yy+=22
 for a,b,n,t in wires:
     leg.append(f'<line x1="{lx}" y1="{yy-4}" x2="{lx+18}" y2="{yy-4}" stroke="{NET[n]}" stroke-width="4"/>')
     leg.append(f'<text x="{lx+24}" y="{yy}" font-size="13"><tspan font-weight="700">{a} to {b}</tspan>  {t}</text>'); yy+=21

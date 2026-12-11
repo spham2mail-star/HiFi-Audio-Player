@@ -4,8 +4,9 @@
 SolidWorks as editable solid bodies) and STLs for Cura. Edit the numbers at the
 top of `case.py` and run `python case.py` to regenerate.
 
-Outside size 60 x 130 x 34 mm. Set `HDR_H = 2.5` (ESP32 and DAC soldered flat
-instead of on female headers) to drop it to about 28 mm.
+Outside size 60 x 130 x 29 mm, with the ESP32 and DAC soldered flat to the perfboard
+(`HDR_H = 2.5`). The perfboard is 18 x 24 holes (about 46.5 x 61.5 mm, `PB_W`, `PB_H`);
+side fences on the front-shell ledges locate it. Measure the cut board and update both.
 
 | Edge | What |
 | --- | --- |
@@ -14,7 +15,7 @@ instead of on female headers) to drop it to about 28 mm.
 | Bottom | TP4056 charge port, SD card slot |
 | Right side | Power slide switch |
 
-Inside, front to back: TFT -> perfboard -> ESP32 + DAC on female headers ->
+Inside, front to back: TFT -> perfboard -> ESP32 + DAC soldered flat ->
 MT3608 on the back. Under the joystick: LiPo flat on the back, with the TP4056
 and SD module taped on top of it, pushed against the bottom wall guides.
 
