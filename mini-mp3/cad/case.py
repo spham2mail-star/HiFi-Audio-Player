@@ -308,8 +308,13 @@ STICK_A, STICK_B, SOCKET_CLR = 2.0, 1.0, 0.15
 CAP_D, CAP_T, BOSS_A, BOSS_B, BOSS_L, SOCKET_DEPTH = 18.0, 3.0, 5.0, 4.0, 6.0, 5.0
 
 
+DISH_D, DISH_DEPTH = 14.0, 0.9   # concave thumb dish (stevie picked style A, Dec 13)
+
+
 def thumb_cap():
-    disc = cq.Workplane("XY").circle(CAP_D / 2).extrude(CAP_T).edges(">Z").chamfer(0.6)
+    disc = cq.Workplane("XY").circle(CAP_D / 2).extrude(CAP_T).edges(">Z").fillet(1.0)
+    r = (DISH_D ** 2 / 4 + DISH_DEPTH ** 2) / (2 * DISH_DEPTH)
+    disc = disc.cut(cq.Workplane("XY").sphere(r).translate((0, 0, CAP_T + r - DISH_DEPTH)))
     boss = cq.Workplane("XY").rect(BOSS_A, BOSS_B).extrude(-BOSS_L)
     sock = (cq.Workplane("XY").workplane(offset=-BOSS_L)
             .rect(STICK_A + 2 * SOCKET_CLR, STICK_B + 2 * SOCKET_CLR).extrude(SOCKET_DEPTH))
