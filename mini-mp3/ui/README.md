@@ -29,6 +29,8 @@ The song table at the bottom of `y2k_ui.h` fixes the title, artist, album and ye
 | 6 | Nude | Radiohead | In Rainbows (2007) | deer, teal bubbles |
 | 7 | Bebe | Steve Lacy | Oh Yeah? (2026) | horse, red sun |
 
-## Cross-stitch splash and menu
+## Splash and maroon glass screens
 
-The boot splash and the song menu use a red cross-stitch look: white stitched vines and a script name. The vines are original art, drawn from curves in `make_stitch.py`, and the lettering is Great Vibes (OFL, in `fonts/`). `make_stitch.py` writes `../stitch_assets.h`. Pick the name with `TITLE_OPTION` in `y2k_ui.h`: 0 = "Steven's", 1 = "Hi-Fi", 2 = "Stitch-Fi". Now Playing keeps the Y2K look.
+The boot splash is red cross-stitch: white stitched vines, "Steven Pham" in script, and two lines of small print at the top right ("High Fidelity Audio Player", "Perforated Board Prototype"). The vines are original art drawn from curves in `make_stitch.py`, the lettering is Great Vibes (OFL, in `fonts/`), and the script writes `../stitch_assets.h`.
+
+The Library and Now Playing screens use dark maroon frosted glass: a blurred maroon backdrop (`GLASS_BG`), milky rounded panels with a bright top edge, pill buttons, and Inter text. `make_glass.py` writes `../glass_assets.h` (backdrop + Inter GFX fonts). Covers are muted (`MUTE_SAT`, `MUTE_FLAT` in `y2k_ui.h`: lower = greyer / flatter).
