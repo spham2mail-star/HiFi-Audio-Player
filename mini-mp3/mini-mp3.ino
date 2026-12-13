@@ -15,6 +15,12 @@
  *   Now Playing: up/down volume, click = pause/resume, right = next,
  *                left = previous track, hold click = back to Library
  *
+ * Y2K UI (USE_Y2K_UI, default on): boot splash, glassy song list with animated
+ * pixel covers, Now Playing with a big cover, progress capsule and level bars.
+ *   Songs:       up/down = pick, click = play, right = back to Now Playing
+ *   Now Playing: up/down volume, click = pause/resume, left/right = previous/next,
+ *                hold click = back to the song list (music keeps playing)
+ *
  * Cover-flow UI: if the card has /cf/lib.txt (made on the PC by
  * coverflow/render.py) the player shows the pre-rendered album screens instead:
  *   Albums:      up/down = previous/next album, click or right = open,
@@ -44,6 +50,7 @@
 #define TFT_DC     22
 #define TFT_RST    21
 #define TFT_BL     17   // backlight (module pin BLK / BL / LED)
+#define TFT_ROTATION 0   // 0 = portrait; use 2 if the picture is upside down
 #define TFT_INVERT true // most 2.0" IPS ST7789 modules need inverted colours; set false if colours look negative
 #define BAT_ADC    39   // VN: LiPo + through 100k/100k divider (leave unconnected for USB-only)
 #define SD_SCK     18
@@ -62,6 +69,11 @@
 #ifndef USE_I2S_DAC
 #define USE_I2S_DAC 1
 #endif
+// Y2K UI (y2k_ui.h). 0 = the plain list UI.
+#ifndef USE_Y2K_UI
+#define USE_Y2K_UI 1
+#endif
+
 #define I2S_LCK    25   // board pin LCK (word select)
 #define I2S_BCK    26   // board pin BCK
 #define I2S_DIN    32   // board pin DIN
@@ -92,6 +104,8 @@ struct Track {
   String title;
   String artist;
   String album;
+  String year;    // filled in by the Y2K UI's song table
+  int style = 0;  // which animated cover the Y2K UI draws
 };
 std::vector<Track> tracks;
 
@@ -269,7 +283,10 @@ class MeterOut : public AudioOutput {
     for (size_t i = 0; i < len / 2; i++) {
       int16_t a = abs(s[i]);
       if (a > peak) peak = a;
+      if (a > blockPeak) blockPeak = a;
     }
+    level = blockPeak;  // loudest sample of the latest block, for the UI's level bars
+    blockPeak = 0;
     pcmBytes += len;
     return out.write(data, len);  // note: the DAC driver converts data in place
   }
@@ -281,6 +298,8 @@ class MeterOut : public AudioOutput {
   }
   int availableForWrite() override { return out.availableForWrite(); }
   volatile int16_t peak = 0;
+  volatile int16_t level = 0;
+  int16_t blockPeak = 0;
   volatile uint32_t pcmBytes = 0;
 
  private:
@@ -671,6 +690,13 @@ void skip(int offset) {
 
 #include "coverflow.h"
 
+// ---------------- Y2K UI glue ----------------
+int currentTrack() { return source.index(); }
+int audioLevel() { return playing ? meter.level : 0; }
+void y2kPush(int y, uint16_t *buf, int w, int h) { tft.drawRGBBitmap(0, y, buf, w, h); }
+#include "y2k_ui.h"
+bool y2kActive = false;
+
 // ---------------- Setup / loop ----------------
 void showMessage(const char *line1, const char *line2 = "") {
   Serial.printf("%s %s\n", line1, line2);
@@ -704,7 +730,7 @@ void setup() {
   tftSPI.begin(TFT_SCK, -1, TFT_MOSI, TFT_CS);
   tft.init(240, 320);
   tft.setSPISpeed(40000000);
-  tft.setRotation(0);            // portrait, connector at the top
+  tft.setRotation(TFT_ROTATION);
   tft.invertDisplay(TFT_INVERT);
   rowCanvas = new GFXcanvas16(SCR_W, ROW_H);
   blockCanvas = new GFXcanvas16(SCR_W, 96);
@@ -739,6 +765,9 @@ void setup() {
     blockCanvas = nullptr;
   } else {
     scanTracks();
+#if USE_Y2K_UI
+    y2k::applySongInfo();  // fixes stevie's 7 songs' tags and picks their covers
+#endif
   }
   Serial.printf("Found %u tracks\n", (unsigned)tracks.size());
   for (auto &t : tracks) Serial.printf("  %s | %s | %s\n", t.title.c_str(), t.artist.c_str(), t.album.c_str());
@@ -774,6 +803,21 @@ void setup() {
   xTaskCreatePinnedToCore(audioTask, "audio", 8192, nullptr, 5, nullptr, 0);
   needRedraw = true;
   if (cf::active && haveDisplay) cf::start();
+#if USE_Y2K_UI
+  if (!cf::active && haveDisplay) {
+    // The Y2K UI draws through its own 30 KB band; the classic canvases aren't needed.
+    delete rowCanvas;
+    rowCanvas = nullptr;
+    delete blockCanvas;
+    blockCanvas = nullptr;
+    y2kActive = y2k::begin();
+    if (!y2kActive) Serial.println("Y2K UI: not enough RAM, using the plain UI");
+    if (!y2kActive) {
+      rowCanvas = new GFXcanvas16(SCR_W, ROW_H);
+      blockCanvas = new GFXcanvas16(SCR_W, 96);
+    }
+  }
+#endif
 }
 
 // ---------------- Serial debug ----------------
@@ -857,6 +901,14 @@ void loop() {
   Click c = pollClick();
   if (d != NONE) Serial.printf("dir %d\n", (int)d);
   if (c != NO_CLICK) Serial.printf("click %d\n", (int)c);
+
+  if (y2kActive) {
+    y2k::update(d, c);
+    y2k::tick();
+    readBattery();
+    delay(2);
+    return;
+  }
 
   if (cf::active && haveDisplay) {
     cf::update(d, c);
