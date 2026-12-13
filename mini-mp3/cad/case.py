@@ -306,7 +306,9 @@ for sx in (-1, 1):
 sbx = IX - SW_BODY[1] - CLR
 back = back.union(box(sbx - 1.2, IX - CLR, SW_Y - SW_BODY[0] / 2 - 1.4, SW_Y + SW_BODY[0] / 2 + 1.4,
                       SW_CZ - SW_BODY[2] / 2 - 1.2, SW_CZ + SW_BODY[2] / 2 + 1.2))
-back = back.cut(box(sbx, IX + 0.02, SW_Y - SW_BODY[0] / 2 - CLR, SW_Y + SW_BODY[0] / 2 + CLR,
+# open toward the inside (Dec 13: the old pocket was closed on all sides, so the switch could not go in);
+# the switch slides in from inside the case, lever first, its pins and wires stay pointing inward
+back = back.cut(box(sbx - 1.3, IX + 0.02, SW_Y - SW_BODY[0] / 2 - CLR, SW_Y + SW_BODY[0] / 2 + CLR,
                     SW_CZ - SW_BODY[2] / 2 - CLR, SW_CZ + SW_BODY[2] / 2 + CLR))
 back = back.cut(sw_slot)
 for cut in OPENINGS:          # re-cut: ribs / lips added after the first cut must not block a port
