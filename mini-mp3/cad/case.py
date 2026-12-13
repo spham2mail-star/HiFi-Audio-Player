@@ -41,17 +41,18 @@ BACK_IN = WALL
 IX, IY0, IY1 = W / 2 - WALL, WALL, H - WALL
 SPLIT = 13.0
 
-# ---------------- TFT 2.0" ST7789 module (est 36 x 58), pin header at the BOTTOM (matches current UI rotation) ----------------
-TFT_W, TFT_H = 36.0, 58.0
+# ---------------- TFT 2.0" ST7789 module (38 x 61 measured), pin header at the BOTTOM (matches current UI rotation) ----------------
+TFT_W, TFT_H = 38.0, 61.0                     # measured Dec 13
 TFT_CY = IY1 - 3.0 - TFT_H / 2                # 3 mm below the top wall
 ACT_W, ACT_H = 30.6, 40.8                     # active area of a 2.0" 240x320
-ACT_DY = 3.0                                  # active-area centre vs module centre (est; away from the pins = up)
+ACT_PIN_GAP = 8.0                             # pin-header edge of the PCB to the lit area (measured)
+ACT_DY = -TFT_H / 2 + ACT_PIN_GAP + ACT_H / 2   # active-area centre vs module centre (pins at the bottom)
 WIN_W, WIN_H = ACT_W + 1.0, ACT_H + 1.0
 TFT_BACK = FACE_IN - TFT_T
 
 # ---------------- Perfboard: uncut 50 x 70 board, 18 x 24 holes (perfboard v3) ----------------
 PB_W, PB_H = 50.0, 70.0
-USB_PAST_PB = 5.0       # ESP32 USB-C face sticks out past the perfboard top edge (photo est)
+USB_PAST_PB = 2.0       # ESP32 USB-C face sticks out past the perfboard top edge (measured)
 PB_TOP_Y = IY1 - USB_PAST_PB - 0.5
 PB_Y0 = PB_TOP_Y - PB_H
 PB_FRONT = TFT_BACK - TFT_GAP
@@ -74,10 +75,11 @@ DAC_TOP_Y = PB_TOP_Y - 1.8
 DAC_PCB_FRONT = PB_BACK - HDR_H
 DAC_PCB_BACK = DAC_PCB_FRONT - 1.6
 JACK_H = 5.0
-JACK_Y = PB_TOP_Y - 28.6      # jack centre, 28.6 mm from the USB end of the perfboard (photo est)
-JACK_PAST_PB = 2.0            # jack body sticks out past the perfboard edge (photo est)
+JACK_Y = PB_TOP_Y - 30.0      # jack centre, 30 mm from the USB end of the perfboard (measured)
+JACK_PAST_PB = 1.5            # jack body sticks out past the perfboard edge (measured)
+MOD_SIDE_H = 10.0             # tallest part on the module side, from the perfboard surface (measured)
 JACK_CZ = DAC_PCB_BACK - JACK_H / 2
-JACK_HOLE = 6.5
+JACK_HOLE = 7.0               # 0.25 mm extra each side: jack height on the DAC is estimated
 
 # ---------------- MT3608 boost (est 17 x 37 x 6) behind the ESP32 ----------------
 MT_W, MT_L = 17.0, 37.0
@@ -334,6 +336,7 @@ def envelopes():
     e["tft"] = box(tx0, tx1, ty0, ty1, TFT_BACK, FACE_IN)
     e["joystick_board"] = box(jx0, jx1, jy0, jy1, JOY_TOP - JOY_T - 2.0, JOY_TOP)   # incl. 2 mm of pins
     e["joystick_block"] = box(JOY_CX - 6.5, JOY_CX + 6.5, JOY_CY - 6.5, JOY_CY + 6.5, JOY_TOP, JOY_TOP + 6.4)
+    e["module_side"] = box(-PB_W / 2, PB_W / 2, PB_Y0, PB_TOP_Y, PB_BACK - MOD_SIDE_H, PB_BACK)  # tallest part anywhere
     e["perfboard"] = box(-PB_W / 2, PB_W / 2, PB_Y0, PB_TOP_Y, PB_BACK, PB_FRONT)
     e["esp32"] = box(ESP_X0, ESP_X0 + ESP_W, ESP_TOP_Y - ESP_L, ESP_TOP_Y, ESP_PCB_BACK - ESP_PARTS, PB_BACK)
     e["dac"] = box(DAC_X0, DAC_X0 + DAC_W, DAC_TOP_Y - DAC_L, DAC_TOP_Y, DAC_PCB_BACK, PB_BACK)
