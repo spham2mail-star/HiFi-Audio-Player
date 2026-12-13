@@ -44,7 +44,7 @@ int main(int argc, char **argv) {
   out = fopen(argc > 1 ? argv[1] : "frames.bin", "wb");
   if (argc > 2) {  // cover sheet: every style at 140 px, 3 moments each
     y2k::begin();
-    y2k::initGlass();
+    y2k::initWest();
     for (int st = 0; st < y2k::NSTYLES; st++)
       for (int k = 0; k < 3; k++) {
         for (int y = 0; y < 320; y += y2k::BAND) {
@@ -64,19 +64,21 @@ int main(int argc, char **argv) {
   std::reverse(tracks.begin(), tracks.end());  // the scan sorts by title; check the reorder
   y2k::applySongInfo();
   y2k::begin();
-  run(3500);                       // boot
+  run(5600);                       // boot: stitch-in, then a 3 s hold
   y2k::update(NONE, NO_CLICK);
   run(1500);
-  for (int k = 0; k < 4; k++) { y2k::update(DOWN, NO_CLICK); run(600); }
-  run(800);
+  for (int k = 0; k < 5; k++) { y2k::update(DOWN, NO_CLICK); run(600); }  // highlight walks down, list scrolls at the edge
   y2k::update(UP, NO_CLICK); run(700);
-  y2k::update(NONE, SHORT_CLICK); run(4000);    // play
-  y2k::update(UP, NO_CLICK); run(1200);         // volume
-  y2k::update(RIGHT, NO_CLICK); run(3000);      // next song
-  y2k::update(RIGHT, NO_CLICK); run(3000);
-  y2k::update(NONE, LONG_CLICK); run(1500);     // back to list
-  y2k::update(DOWN, NO_CLICK); run(900);
-  y2k::update(DOWN, NO_CLICK); run(1500);
+  y2k::update(NONE, SHORT_CLICK); run(3500);    // play
+  y2k::update(RIGHT, NO_CLICK); run(500);       // highlight next
+  y2k::update(NONE, SHORT_CLICK); run(2500);    // next song
+  y2k::update(DOWN, NO_CLICK); run(500);        // highlight vol+
+  y2k::update(NONE, SHORT_CLICK); run(400);
+  y2k::update(NONE, SHORT_CLICK); run(800);
+  y2k::update(LEFT, NO_CLICK); run(400);
+  y2k::update(LEFT, NO_CLICK); run(600);        // highlight Back
+  y2k::update(NONE, SHORT_CLICK); run(2000);    // back to the list
+  y2k::update(UP, NO_CLICK); run(1500);
   fclose(out);
   return 0;
 }

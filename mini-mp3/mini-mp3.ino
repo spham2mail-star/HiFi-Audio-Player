@@ -15,11 +15,11 @@
  *   Now Playing: up/down volume, click = pause/resume, right = next,
  *                left = previous track, hold click = back to Library
  *
- * Y2K UI (USE_Y2K_UI, default on): boot splash, glassy song list with animated
- * pixel covers, Now Playing with a big cover, progress capsule and level bars.
- *   Songs:       up/down = pick, click = play, right = back to Now Playing
- *   Now Playing: up/down volume, click = pause/resume, left/right = previous/next,
- *                hold click = back to the song list (music keeps playing)
+ * Y2K UI (USE_Y2K_UI, default on; now the maroon engraved-print look): cross-stitch
+ * splash, song list and Now Playing with engraved animated covers.
+ *   Songs:       up/down = move the highlight, click = play (or open Now Playing)
+ *   Now Playing: stick moves between the buttons (prev, play, next / Back, vol-, vol+),
+ *                click = use the highlighted button, hold click = back to the song list
  *
  * Cover-flow UI: if the card has /cf/lib.txt (made on the PC by
  * coverflow/render.py) the player shows the pre-rendered album screens instead:
