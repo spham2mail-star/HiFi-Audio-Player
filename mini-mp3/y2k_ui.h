@@ -130,7 +130,7 @@ const Style STYLES[] = {
 const int NSTYLES = sizeof(STYLES) / sizeof(STYLES[0]);
 
 static inline uint16_t c3(const uint8_t *v) { return rgb(v[0], v[1], v[2]); }
-static inline bool bit(const Sprite &s, int f, int x, int y) {
+static inline bool spriteBit(const Sprite &s, int f, int x, int y) {
   int bpr = (s.w + 7) / 8;
   const uint8_t *b = s.bits + (size_t)f * s.h * bpr + y * bpr + x / 8;
   return pgm_read_byte(b) & (0x80 >> (x & 7));
@@ -145,7 +145,7 @@ void drawSprite(Band &c, const Sprite &s, int f, int x, int yb, float scale, uin
     int sy = (int)(dy / scale);
     for (int dx = 0; dx < dw; dx++) {
       int sx = (int)(dx / scale);
-      if (sx < s.w && sy < s.h && bit(s, f, sx, sy)) c.drawPixel(x + dx, y0 + dy, col);
+      if (sx < s.w && sy < s.h && spriteBit(s, f, sx, sy)) c.drawPixel(x + dx, y0 + dy, col);
     }
   }
 }
