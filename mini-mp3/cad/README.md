@@ -4,7 +4,7 @@
 SolidWorks as editable solid bodies) and STLs for Cura. Edit the numbers at the
 top of `case.py` and run `python case.py` to regenerate.
 
-Outside size 60 x 130 x 33 mm, with the ESP32 and DAC soldered flat to the uncut
+Outside size 60 x 130 x 29 mm, with the ESP32 and DAC soldered flat to the uncut
 50 x 70 mm perfboard (18 x 24 holes, perfboard v3). The DAC jack pokes out the right-hand
 wall (seen from the screen); the TFT sits with its pin header at the bottom, matching the
 current UI rotation. Positions marked "photo est" were scaled from build photos: measure and edit.
