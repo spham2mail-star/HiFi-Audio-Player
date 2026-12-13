@@ -305,14 +305,14 @@ for cut in OPENINGS:          # re-cut: ribs / lips added after the first cut mu
 
 # ======================= THUMB CAP + test pieces =======================
 STICK_A, STICK_B, SOCKET_CLR = 2.0, 1.0, 0.15
-CAP_D, CAP_T, BOSS_A, BOSS_B, BOSS_L, SOCKET_DEPTH = 18.0, 3.0, 5.0, 4.0, 6.0, 5.0
+CAP_D, CAP_T, BOSS_A, BOSS_B, BOSS_L, SOCKET_DEPTH = 18.0, 4.5, 5.0, 4.0, 6.0, 5.0
 
 
-DISH_D, DISH_DEPTH = 14.0, 0.9   # concave thumb dish (stevie picked style A, Dec 13)
+DISH_D, DISH_DEPTH = 14.0, 0.9   # concave thumb dish (stevie picked style A, Dec 13); 4.5 mm thick for sanding
 
 
 def thumb_cap():
-    disc = cq.Workplane("XY").circle(CAP_D / 2).extrude(CAP_T).edges(">Z").fillet(1.0)
+    disc = cq.Workplane("XY").circle(CAP_D / 2).extrude(CAP_T).edges(">Z").chamfer(1.0)   # 45 deg: prints clean face down, sand round
     r = (DISH_D ** 2 / 4 + DISH_DEPTH ** 2) / (2 * DISH_DEPTH)
     disc = disc.cut(cq.Workplane("XY").sphere(r).translate((0, 0, CAP_T + r - DISH_DEPTH)))
     boss = cq.Workplane("XY").rect(BOSS_A, BOSS_B).extrude(-BOSS_L)
