@@ -449,8 +449,8 @@ int sel = 0;
 float scrollY = 0;
 bool trackLoaded = false;
 
-const int LIST_X = 8, LIST_Y = 50, LIST_W = 224, LIST_H = 240;  // the list panel
-const int LIST_TOP = LIST_Y + 6, LIST_BOT = LIST_Y + LIST_H - 6, ROW = 46;
+const int LIST_X = 8, LIST_Y = 50, LIST_W = 224, LIST_HT = 240;  // the list panel
+const int LIST_TOP = LIST_Y + 6, LIST_BOT = LIST_Y + LIST_HT - 6, ROW = 46;
 
 // ---------------- screens ----------------
 // Splash: red cloth, the vine stitches itself in from the bottom, then the name from the top.
@@ -482,7 +482,7 @@ void drawLibrary(Band &c, uint32_t t) {
   drawBackground(c);
   int n = tracks.size();
   header(c, "Library", String(n) + " songs");
-  panel(c, LIST_X, LIST_Y, LIST_W, LIST_H, 16, 26);
+  panel(c, LIST_X, LIST_Y, LIST_W, LIST_HT, 16, 26);
   c.clip(LIST_X + 2, LIST_TOP, LIST_X + LIST_W - 2, LIST_BOT);
   for (int i = 0; i < n; i++) {
     int y = LIST_TOP + i * ROW - (int)scrollY;
