@@ -25,7 +25,8 @@ WALL = 2.0
 HDR_H = 2.5             # ESP32 / DAC soldered flat: plastic pin spacer only (stevie, Dec 11)
 PB_T = 1.6
 TFT_T = 4.0             # TFT glass + PCB (est)
-TFT_GAP = 9.0           # TFT back to perfboard front with the screen-side wires pressed flat (measured Dec 13)
+GLASS_TO_PB = 9.0       # front of the TFT glass to the perfboard solder-side surface, wires pressed flat (measured Dec 13)
+TFT_GAP = GLASS_TO_PB - TFT_T
 ESP_PARTS = 3.3         # WROOM can / USB-C height under the ESP32 PCB
 MT_H = 6.0              # MT3608 incl. trimmer (est)
 
