@@ -9,12 +9,12 @@ Front shell = Z >= SPLIT, back shell = Z < SPLIT.
 Values marked (est) are typical-module guesses: measure and edit.
 
 Layout, front view:
-  top edge:    ESP32 USB-C (left), DAC headphone jack (right)
+  top edge:    ESP32 USB-C (left)
+  right side:  DAC headphone jack (upper), power slide switch (lower)
   upper face:  TFT window          behind it: perfboard -> ESP32 + DAC (hang on
                                    female headers) -> MT3608 boost on the back
   lower face:  joystick            behind it: TP4056 + SD module on top of the LiPo
   bottom edge: TP4056 charge port (left), SD card slot (right)
-  right side:  power slide switch
 """
 import math
 import os
@@ -25,7 +25,7 @@ WALL = 2.0
 HDR_H = 2.5             # ESP32 / DAC soldered flat: plastic pin spacer only (stevie, Dec 11)
 PB_T = 1.6
 TFT_T = 4.0             # TFT glass + PCB (est)
-TFT_GAP = 4.0           # TFT back to perfboard front: room for the TFT's pins + wires
+TFT_GAP = 6.0           # TFT back to perfboard front: TFT header pins + screen-side wire bundle (est from photos, Dec 13)
 ESP_PARTS = 3.3         # WROOM can / USB-C height under the ESP32 PCB
 MT_H = 6.0              # MT3608 incl. trimmer (est)
 
@@ -41,39 +41,41 @@ BACK_IN = WALL
 IX, IY0, IY1 = W / 2 - WALL, WALL, H - WALL
 SPLIT = 13.0
 
-# ---------------- TFT 2.0" ST7789 module (est 36 x 58), pin header at the top ----------------
+# ---------------- TFT 2.0" ST7789 module (est 36 x 58), pin header at the BOTTOM (matches current UI rotation) ----------------
 TFT_W, TFT_H = 36.0, 58.0
 TFT_CY = IY1 - 3.0 - TFT_H / 2                # 3 mm below the top wall
 ACT_W, ACT_H = 30.6, 40.8                     # active area of a 2.0" 240x320
-ACT_DY = -3.0                                 # active-area centre vs module centre (est; away from the pins)
+ACT_DY = 3.0                                  # active-area centre vs module centre (est; away from the pins = up)
 WIN_W, WIN_H = ACT_W + 1.0, ACT_H + 1.0
 TFT_BACK = FACE_IN - TFT_T
 
-# ---------------- Perfboard (cut to 50 x 62) ----------------
-PB_W, PB_H = 46.5, 61.5      # 18 x 24 holes cut from the 28 x 18 board (measure)
-PB_TOP_Y = IY1 - 1.0
+# ---------------- Perfboard: uncut 50 x 70 board, 18 x 24 holes (perfboard v3) ----------------
+PB_W, PB_H = 50.0, 70.0
+USB_PAST_PB = 5.0       # ESP32 USB-C face sticks out past the perfboard top edge (photo est)
+PB_TOP_Y = IY1 - USB_PAST_PB - 0.5
 PB_Y0 = PB_TOP_Y - PB_H
 PB_FRONT = TFT_BACK - TFT_GAP
 PB_BACK = PB_FRONT - PB_T
 
 # ---------------- ESP32 DevKit 30-pin, USB-C at the top ----------------
-ESP_W, ESP_L = 28.5, 51.0
-ESP_X0 = -24.5          # ESP32 overhangs the 18-hole board edge by ~1.5 mm
+ESP_W, ESP_L = 29.0, 51.5
+ESP_X0 = -PB_W / 2 + 0.7  # ESP32 rows H/R: board edge ~0.7 mm in from the perfboard edge (photo)
 ESP_CX = ESP_X0 + ESP_W / 2
-ESP_TOP_Y = IY1 - 1.5
+ESP_TOP_Y = PB_TOP_Y + 1.5   # ESP32 PCB overhangs the USB end of the perfboard by ~1.5 mm
 ESP_PCB_FRONT = PB_BACK - HDR_H
 ESP_PCB_BACK = ESP_PCB_FRONT - 1.6
 USB_CZ = ESP_PCB_BACK - 1.6
 USB_W, USB_H = 13.0, 7.0
 
-# ---------------- PCM5102A board (est 20 x 32), jack at its top edge ----------------
-DAC_W, DAC_L = 20.0, 32.0
-DAC_X0 = ESP_X0 + ESP_W + 1.0
-DAC_TOP_Y = IY1 - 2.0
+# ---------------- GY-PCM5102 board (~17.5 x 32), header A1-F1, jack out the RIGHT wall (front view) ----------------
+DAC_W, DAC_L = 17.5, 32.0
+DAC_X0 = -PB_W / 2 + 31.0
+DAC_TOP_Y = PB_TOP_Y - 1.8
 DAC_PCB_FRONT = PB_BACK - HDR_H
 DAC_PCB_BACK = DAC_PCB_FRONT - 1.6
 JACK_H = 5.0
-JACK_CX = DAC_X0 + DAC_W / 2
+JACK_Y = PB_TOP_Y - 28.6      # jack centre, 28.6 mm from the USB end of the perfboard (photo est)
+JACK_PAST_PB = 2.0            # jack body sticks out past the perfboard edge (photo est)
 JACK_CZ = DAC_PCB_BACK - JACK_H / 2
 JACK_HOLE = 6.5
 
@@ -90,7 +92,7 @@ BAT_TOP = BACK_IN + BAT_T
 TP_W, TP_L, TP_PCB, TP_PORT_H = 17.0, 26.0, 1.6, 3.2
 TP_X0 = -23.0
 PORT_CZ = BAT_TOP + 0.3 + TP_PCB + TP_PORT_H / 2
-SD_W, SD_L = 24.0, 42.0
+SD_W, SD_L = 24.0, 50.0      # HW-125: 42 mm board + ~8 mm straight header pins
 SD_X0 = TP_X0 + TP_W + 2.0
 SLOT_W, SLOT_H = 14.0, 3.0
 SLOT_CZ = BAT_TOP + 0.3 + 1.6 + 1.3
@@ -133,6 +135,11 @@ def rrect(w, h, r, z0, z1, cy=H / 2):
 def cyl_y(d, x, z, y0, y1):
     return (cq.Workplane("XZ", origin=(0, y1, 0)).center(x, z)
             .circle(d / 2).extrude(y1 - y0))
+
+
+def cyl_x(d, y, z, x0, x1):
+    return (cq.Workplane("YZ", origin=(x0, 0, 0)).center(y, z)
+            .circle(d / 2).extrude(x1 - x0))
 
 
 def l_post(cx, cy, sx, sy, z0, z1, leg=4.0, t=1.2):
@@ -220,8 +227,8 @@ for sx in (-1, 1):
 # ======================= openings through both shells =======================
 usb = box(ESP_CX - USB_W / 2, ESP_CX + USB_W / 2, IY1 - 1, H + 1,
           USB_CZ - USB_H / 2, USB_CZ + USB_H / 2).edges("|Y").fillet(1.5)
-jack = cyl_y(JACK_HOLE, JACK_CX, JACK_CZ, IY1 - 1, H + 1)
-jack_cb = cq.Workplane("XZ", origin=(0, H + 0.01, 0)).center(JACK_CX, JACK_CZ).circle(4.5).extrude(1.0)
+jack = cyl_x(JACK_HOLE, JACK_Y, JACK_CZ, IX - 1, W / 2 + 1)
+jack_cb = cyl_x(9.0, JACK_Y, JACK_CZ, W / 2 - 1.0, W / 2 + 1)      # 1 mm counterbore for the plug collar
 tp_port = box(TP_X0 + TP_W / 2 - 6.5, TP_X0 + TP_W / 2 + 6.5, -1, IY0 + 1,
               PORT_CZ - 3.5, PORT_CZ + 3.5).edges("|Y").fillet(1.5)
 sd_slot = box(SD_X0 + SD_W / 2 - SLOT_W / 2, SD_X0 + SD_W / 2 + SLOT_W / 2, -1, IY0 + 1,
@@ -230,18 +237,24 @@ sd_notch = (cq.Workplane("XZ", origin=(0, 0.01, 0)).center(SD_X0 + SD_W / 2, SLO
             .ellipse(9, 4).extrude(-1.0))
 sw_slot = box(IX - 1, W / 2 + 1, SW_Y - SW_SLOT[0] / 2, SW_Y + SW_SLOT[0] / 2,
               SW_CZ - SW_SLOT[1] / 2, SW_CZ + SW_SLOT[1] / 2)
-for cut in (usb, jack, jack_cb, tp_port, sd_slot, sd_notch, sw_slot):
+OPENINGS = (usb, jack, jack_cb, tp_port, sd_slot, sd_notch, sw_slot)
+for cut in OPENINGS:
     front = front.cut(cut)
     back = back.cut(cut)
 
 # ======================= BACK SHELL =======================
-# Alignment lips along the two long walls only (the short walls carry ports)
+# Alignment lips along the two long walls only (the short walls carry ports).
+# The right-hand lip stops short of the headphone jack, which pokes out past the perfboard edge.
 for sx in (-1, 1):
     xo = sx * (IX - CLR)
-    back = back.union(box(min(xo, xo - sx * 1.0), max(xo, xo - sx * 1.0), 20, H - 20, SPLIT - 1, SPLIT + LIP_H))
-    # root strip below the split ties the lip and hook arms into the wall
-    back = back.union(box(min(xo - sx * 1.5, sx * (IX + 0.5)), max(xo - sx * 1.5, sx * (IX + 0.5)),
-                          20, H - 20, SPLIT - 3, SPLIT))
+    segs = [(20, H - 20)] if sx < 0 else [(20, JACK_Y - 8), (JACK_Y + 8, H - 20)]
+    for ya, yb in segs:
+        if yb - ya < 4:
+            continue
+        back = back.union(box(min(xo, xo - sx * 1.0), max(xo, xo - sx * 1.0), ya, yb, SPLIT - 1, SPLIT + LIP_H))
+        # root strip below the split ties the lip and hook arms into the wall
+        back = back.union(box(min(xo - sx * 1.5, sx * (IX + 0.5)), max(xo - sx * 1.5, sx * (IX + 0.5)),
+                              ya, yb, SPLIT - 3, SPLIT))
 
 for sx in (-1, 1):
     for hy in HOOK_YS:
@@ -283,6 +296,9 @@ back = back.union(box(sbx - 1.2, IX - CLR, SW_Y - SW_BODY[0] / 2 - 1.4, SW_Y + S
 back = back.cut(box(sbx, IX + 0.02, SW_Y - SW_BODY[0] / 2 - CLR, SW_Y + SW_BODY[0] / 2 + CLR,
                     SW_CZ - SW_BODY[2] / 2 - CLR, SW_CZ + SW_BODY[2] / 2 + CLR))
 back = back.cut(sw_slot)
+for cut in OPENINGS:          # re-cut: ribs / lips added after the first cut must not block a port
+    front = front.cut(cut)
+    back = back.cut(cut)
 
 # ======================= THUMB CAP + test pieces =======================
 STICK_A, STICK_B, SOCKET_CLR = 2.0, 1.0, 0.15
@@ -320,7 +336,11 @@ def envelopes():
     e["joystick_block"] = box(JOY_CX - 6.5, JOY_CX + 6.5, JOY_CY - 6.5, JOY_CY + 6.5, JOY_TOP, JOY_TOP + 6.4)
     e["perfboard"] = box(-PB_W / 2, PB_W / 2, PB_Y0, PB_TOP_Y, PB_BACK, PB_FRONT)
     e["esp32"] = box(ESP_X0, ESP_X0 + ESP_W, ESP_TOP_Y - ESP_L, ESP_TOP_Y, ESP_PCB_BACK - ESP_PARTS, PB_BACK)
-    e["dac"] = box(DAC_X0, DAC_X0 + DAC_W, DAC_TOP_Y - DAC_L, DAC_TOP_Y, DAC_PCB_BACK - JACK_H, PB_BACK)
+    e["dac"] = box(DAC_X0, DAC_X0 + DAC_W, DAC_TOP_Y - DAC_L, DAC_TOP_Y, DAC_PCB_BACK, PB_BACK)
+    e["jack"] = box(DAC_X0 + DAC_W - 12, PB_W / 2 + JACK_PAST_PB, JACK_Y - 3, JACK_Y + 3,
+                    DAC_PCB_BACK - JACK_H, DAC_PCB_BACK)
+    e["usb_c"] = box(ESP_CX - 4.5, ESP_CX + 4.5, ESP_TOP_Y - 7, PB_TOP_Y + USB_PAST_PB,
+                     USB_CZ - 1.6, USB_CZ + 1.6)
     e["mt3608"] = box(MT_X0, MT_X0 + MT_W, MT_Y0, MT_Y0 + MT_L, BACK_IN, BACK_IN + MT_H)
     e["battery"] = box(-BAT_W / 2, BAT_W / 2, BAT_Y0, BAT_Y0 + BAT_L, BACK_IN, BAT_TOP)
     e["tp4056"] = box(TP_X0, TP_X0 + TP_W, IY0 + 0.3, IY0 + 0.3 + TP_L, BAT_TOP + 0.3,
