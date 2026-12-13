@@ -24,7 +24,7 @@ and SD module taped on top of it, pushed against the bottom wall guides.
 | --- | --- |
 | front_shell | Face down |
 | back_shell | Open side up |
-| thumb_cap | Flat top down, 0.12 mm layers |
+| thumb_cap | Boss down, dish up, 0.12 mm layers, tree supports (touching build plate) under the disc |
 | socket_test | Flat down |
 | coupon_tft, coupon_hook_front/_back | As the shells; print these first |
 
