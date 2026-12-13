@@ -1,8 +1,10 @@
-// Y2K console-style UI for the Mini MP3 player (2.0" ST7789, 240x320 portrait).
+// Maroon "engraved print" UI for the Mini MP3 player (2.0" ST7789, 240x320 portrait).
+// Cross-stitch splash, then a dotted maroon sky with cream engraved type, two-tone
+// engraved animal covers and a small landscape strip with a rider. The stick moves a
+// highlight and a press uses it.
 //
 // Everything is drawn live, 64 rows at a time, into one small off-screen band (30 KB), so
-// the whole screen can animate without a full frame buffer. The band supports alpha
-// blending, which gives the glassy panels, glows and light ribbons.
+// the whole screen can animate without a full frame buffer.
 //
 // The sketch provides, before including this file:
 //   tracks (vector<Track> with path/title/artist/album/year/style), playing, playProgress,
@@ -13,7 +15,7 @@
 #include <math.h>
 #include "y2k_assets.h"
 #include "stitch_assets.h"
-#include "glass_assets.h"
+#include "west_assets.h"
 
 namespace y2k {
 
@@ -147,26 +149,31 @@ void drawSprite(Band &c, const Sprite &s, int f, int x, int yb, float scale, uin
   }
 }
 
-// Muted look: pull every cover pixel halfway to grey, soften contrast and
-// add a faint warm (maroon-ish) cast so covers sit quietly on the glass.
-const int MUTE_SAT = 110;     // 0..256 colour kept (256 = original)
-const int MUTE_FLAT = 40;     // 0..256 pull toward mid-grey (lower contrast)
-void muteRect(Band &c, int x, int y, int w, int h) {
+// ---------------- maroon print palette ----------------
+uint16_t SKY, SKY_DOT, PAPER, INKC;
+
+void initWest() {
+  SKY = rgb(114, 27, 35);      // stevie's maroon swatch
+  SKY_DOT = rgb(150, 70, 78);  // the fine dot screen on the sky
+  PAPER = rgb(246, 238, 218);  // cream
+  INKC = rgb(104, 22, 32);     // ink on the cream
+}
+
+// Turns the colour cover into a two-tone engraving: dark areas become solid ink, mid tones
+// become horizontal engraved lines, light areas stay paper.
+void engraveRect(Band &c, int x, int y, int w, int h) {
+  static const uint8_t THR[3] = {72, 150, 222};
   int x0 = max(x, c.cx0), x1 = min(x + w, c.cx1);
   int y0 = max(y, c.top()), y1 = min(y + h, c.bottom());
   for (int yy = y0; yy < y1; yy++) {
     uint16_t *p = c.buf + (yy - c.oy) * W;
+    int base = THR[(yy - y) % 3];
     for (int xx = x0; xx < x1; xx++) {
       int r, g, b;
       split(p[xx], r, g, b);
       int l = (r * 77 + g * 150 + b * 29) >> 8;
-      r = l + ((r - l) * MUTE_SAT >> 8);
-      g = l + ((g - l) * MUTE_SAT >> 8);
-      b = l + ((b - l) * MUTE_SAT >> 8);
-      r += (118 - r) * MUTE_FLAT >> 8;
-      g += (100 - g) * MUTE_FLAT >> 8;
-      b += (100 - b) * MUTE_FLAT >> 8;
-      p[xx] = rgb(r, g, b);
+      int th = base + ((((xx - x) * 7 + (yy - y) * 3) >> 1) % 5 - 2) * 4;  // slight wobble, like a burin
+      p[xx] = l < th ? INKC : PAPER;
     }
   }
 }
@@ -276,7 +283,7 @@ void drawCover(Band &c, int x, int y, int s, int style, uint32_t t, bool animate
   c.blendRect(ax + (int)(sp.w * sc) / 6, groundY + 1, (int)(sp.w * sc) * 2 / 3, max(1, s / 40), rgb(0, 0, 0), 90);
   drawSprite(c, sp, frame, ax + 1, ab + 1, sc, mix(c3(st.animal), rgb(0, 0, 0), 140));
   drawSprite(c, sp, frame, ax, ab, sc, c3(st.animal));
-  muteRect(c, x, y, s, s);
+  engraveRect(c, x, y, s, s);
   c.clip(sx0, sy0, sx1, sy1);
 }
 
@@ -311,99 +318,14 @@ void textR(Band &c, const GFXfont *f, int rx, int y, const String &s, uint16_t c
   text(c, f, rx - textWidth(f, s), y, s, col);
 }
 
-// ---------------- maroon frosted glass ----------------
-uint16_t INK, INK_SOFT, INK_DIM, ROSE_GLOW, SHADOW;
-
-void initGlass() {
-  INK = rgb(255, 244, 240);
-  INK_SOFT = rgb(235, 200, 200);
-  INK_DIM = rgb(190, 140, 145);
-  ROSE_GLOW = rgb(255, 190, 195);
-  SHADOW = rgb(10, 0, 4);
-}
-
-void drawBackground(Band &c) {
-  for (int y = c.top(); y < c.bottom(); y++) memcpy(c.buf + (y - c.oy) * W, GLASS_BG + y * W, W * 2);
-}
-
-// Inset of a rounded corner at row dy (0 = top edge) for radius r.
-static inline int cornerInset(int dy, int h, int r) {
-  int d = dy < r ? r - dy : (dy >= h - r ? dy - (h - r - 1) : 0);
-  if (!d) return 0;
-  return r - (int)sqrtf((float)(r * r - (d - 0.5f) * (d - 0.5f)));
-}
-
-// Fills a rounded rectangle, blending colour col at alpha a (vertical gradient a -> a2).
-void blendRound(Band &c, int x, int y, int w, int h, int r, uint16_t col, int a, int a2) {
-  for (int yy = max(y, c.top()); yy < min(y + h, c.bottom()); yy++) {
-    int in = cornerInset(yy - y, h, r);
-    int al = a + (a2 - a) * (yy - y) / max(1, h - 1);
-    c.blendRect(x + in, yy, w - 2 * in, 1, col, al);
-  }
-}
-
-// Outline of a rounded rectangle, brighter along the top like light catching glass.
-void edgeRound(Band &c, int x, int y, int w, int h, int r, uint16_t col, int aTop, int aBot) {
-  for (int yy = max(y, c.top()); yy < min(y + h, c.bottom()); yy++) {
-    int dy = yy - y, in = cornerInset(dy, h, r);
-    int al = aTop + (aBot - aTop) * dy / max(1, h - 1);
-    if (dy == 0 || dy == h - 1) { c.blendRect(x + in, yy, w - 2 * in, 1, col, al); continue; }
-    int inPrev = cornerInset(dy - 1, h, r), inNext = cornerInset(dy + 1, h, r);
-    int span = max(1, max(inPrev, inNext) - in);  // the curve's steps
-    c.blendRect(x + in, yy, span, 1, col, al);
-    c.blendRect(x + w - in - span, yy, span, 1, col, al);
-  }
-}
-
-// A frosted panel: soft shadow, milky fill, bright top edge.
-void panel(Band &c, int x, int y, int w, int h, int r = 14, int fill = 34) {
-  if (!c.touches(y - 2, h + 8)) return;
-  blendRound(c, x + 1, y + 4, w, h, r, SHADOW, 60, 30);
-  blendRound(c, x, y, w, h, r, WHITE, fill + 12, fill - 8);
-  blendRound(c, x + 1, y + 1, w - 2, h / 3, r, WHITE, 22, 0);  // sheen on the upper third
-  edgeRound(c, x, y, w, h, r, WHITE, 140, 45);
-}
-
-// A small pill (tabs, buttons, the selected row)
-void pill(Band &c, int x, int y, int w, int h, int fill, int edge) {
-  blendRound(c, x, y, w, h, h / 2 < 12 ? h / 2 : 12, WHITE, fill, fill * 2 / 3);
-  edgeRound(c, x, y, w, h, h / 2 < 12 ? h / 2 : 12, WHITE, edge, edge / 2);
-}
-
-void battery(Band &c, int x, int y) {
-  if (batteryPct < 0) return;
-  uint16_t col = batteryPct > 20 ? INK : rgb(255, 150, 120);
-  c.drawRoundRect(x, y, 19, 10, 3, INK_SOFT);
-  c.fillRect(x + 19, y + 3, 2, 4, INK_SOFT);
-  c.fillRect(x + 2, y + 2, max(1, 15 * batteryPct / 100), 6, col);
-}
-
-// Cover with rounded corners: draw it, then paint the corners back with the panel colour
-// sampled just outside, so it sits in the glass.
-void roundedCover(Band &c, int x, int y, int s, int style, uint32_t t, bool animate, int r) {
-  // remember the background at each corner row so the corners can be restored
-  drawCover(c, x, y, s, style, t, animate);
-  for (int dy = 0; dy < s; dy++) {
-    int in = cornerInset(dy, s, r);
-    if (!in) continue;
-    for (int k = 0; k < in; k++) {
-      uint16_t *l = c.at(x + k, y + dy), *rr = c.at(x + s - 1 - k, y + dy);
-      uint16_t *ls = c.at(x - 1, y + dy), *rs = c.at(x + s, y + dy);
-      if (l && ls) *l = *ls;
-      if (rr && rs) *rr = *rs;
-    }
-  }
-  edgeRound(c, x, y, s, s, r, WHITE, 120, 50);
-}
-
 // ---------------- cross-stitch (splash) ----------------
 uint16_t RED_A, RED_B, THREAD, THREAD_SOFT;
 
 void initStitch() {
-  RED_A = rgb(200, 30, 42);
-  RED_B = rgb(186, 24, 36);  // weave: alternate pixels a shade darker
+  RED_A = rgb(114, 27, 35);  // stevie's maroon
+  RED_B = rgb(104, 23, 31);  // weave: alternate pixels a shade darker
   THREAD = rgb(255, 248, 244);
-  THREAD_SOFT = rgb(240, 170, 170);
+  THREAD_SOFT = rgb(235, 190, 185);
 }
 
 void drawFabric(Band &c) {
@@ -441,20 +363,78 @@ void pixelMask(Band &c, const Mask &m, int ox, int oy, uint16_t col, int alpha =
       if (maskBit(m, k, r)) c.blend(ox + k, oy + r, col, alpha);
 }
 
+// ---------------- maroon print pieces ----------------
+// Sky: maroon with a fine dot screen.
+void drawSky(Band &c) {
+  for (int y = c.top(); y < c.bottom(); y++) {
+    uint16_t *p = c.buf + (y - c.oy) * W;
+    for (int x = 0; x < W; x++) p[x] = SKY;
+    if (y % 3 == 0)
+      for (int x = (y / 3) & 1 ? 1 : 0; x < W; x += 3) p[x] = SKY_DOT;
+  }
+}
+
+// Battery, always shown top right. With no reading (USB only) it shows a little bolt.
+void battery(Band &c, int x, int y, uint16_t col) {
+  c.drawRect(x, y, 18, 9, col);
+  c.fillRect(x + 18, y + 3, 2, 3, col);
+  if (batteryPct >= 0) {
+    bool low = batteryPct <= 20;
+    if (!low || (millis() / 500) % 2) c.fillRect(x + 2, y + 2, max(1, 14 * batteryPct / 100), 5, col);
+  } else {
+    c.drawLine(x + 10, y + 1, x + 7, y + 4, col);
+    c.drawLine(x + 7, y + 4, x + 11, y + 4, col);
+    c.drawLine(x + 11, y + 4, x + 8, y + 7, col);
+  }
+}
+
+// Title left, small italic note + battery right, engraved rule(s) underneath.
+void header(Band &c, const GFXfont *f, int base, const String &title, const String &right, int ruleY, bool twoRules) {
+  if (!c.touches(0, ruleY + 3)) return;
+  text(c, f, 10, base, title, PAPER);
+  battery(c, W - 28, base - 12, PAPER);
+  textR(c, &SerifI11, W - 36, base - 2, right, PAPER);
+  c.fillRect(8, ruleY, W - 16, 1, PAPER);
+  if (twoRules) c.fillRect(8, ruleY + 2, W - 16, 1, PAPER);
+}
+
+// The engraved landscape strip with the rider crossing it.
+const int LAND_Y = H - 48;
+void drawLand(Band &c, uint32_t t) {
+  if (!c.touches(LAND_Y, 48)) return;
+  for (int r = max(0, c.top() - LAND_Y); r < LAND.h && LAND_Y + r < c.bottom(); r++) {
+    uint16_t *p = c.buf + (LAND_Y + r - c.oy) * W;
+    for (int x = 0; x < LAND.w; x++)
+      if (maskBit(LAND, x, r)) p[x] = PAPER;
+  }
+  // rider: horse from stevie's chart plus a few pixels of cowboy
+  int span = W + 60, x = (int)((t / 70) % span) - 40, y = LAND_Y + 40 - HORSE.h;
+  int f = (t / 90) % HORSE.frames;
+  for (int sy = 0; sy < HORSE.h; sy++)
+    for (int sx = 0; sx < HORSE.w; sx++)
+      if (spriteBit(HORSE, f, sx, sy)) c.drawPixel(x + sx, y + sy, INKC);
+  int bob = (f / 2) % 2;
+  c.fillRect(x + 12, y - 7 + bob, 4, 9, INKC);   // body
+  c.fillRect(x + 12, y - 10 + bob, 4, 3, INKC);  // head
+  c.fillRect(x + 10, y - 11 + bob, 8, 1, INKC);  // hat brim
+  c.fillRect(x + 12, y - 13 + bob, 4, 2, INKC);  // hat crown
+}
+
 // ---------------- state ----------------
 enum Mode { BOOT, LIBRARY, PLAYING };
 Mode mode = BOOT;
 uint32_t modeStart = 0;
-int sel = 0;
-float scrollY = 0;
+int sel = 0;    // highlighted song in the Library
+int focus = 1;  // highlighted button on Now Playing: 0 prev, 1 play, 2 next, 3 back, 4 vol-, 5 vol+
+float scrollY = 0, scrollTarget = 0;
 bool trackLoaded = false;
 
-const int LIST_X = 8, LIST_Y = 50, LIST_W = 224, LIST_HT = 240;  // the list panel
-const int LIST_TOP = LIST_Y + 6, LIST_BOT = LIST_Y + LIST_HT - 6, ROW = 46;
+const int LIST_TOP = 40, LIST_BOT = LAND_Y - 2, ROW = 44;
 
 // ---------------- screens ----------------
-// Splash: red cloth, the vine stitches itself in from the bottom, then the name from the top.
-const uint32_t BOOT_MS = 3400;
+// Splash: maroon cloth, the vine stitches itself in, then the name and the small print.
+// Everything is fully shown by BOOT_SHOWN, then it holds for 3 s so it can be read.
+const uint32_t BOOT_SHOWN = 2400, BOOT_MS = BOOT_SHOWN + 3000;
 void drawBoot(Band &c, uint32_t t) {
   drawFabric(c);
   int vineRows = (int)(VINE.h * clampf(t / 1300.0f, 0, 1));
@@ -469,121 +449,121 @@ void drawBoot(Band &c, uint32_t t) {
   if (t < 300) c.blendRect(0, 0, W, H, 0, 255 - (int)(t * 255 / 300));
 }
 
-void header(Band &c, const String &title, const String &right) {
-  if (!c.touches(0, 46)) return;
-  panel(c, 8, 8, W - 16, 34, 17, 30);
-  text(c, &InterSemi13, 22, 30, title, INK);
-  int rx = W - 22;
-  if (batteryPct >= 0) { battery(c, rx - 21, 20); rx -= 30; }
-  textR(c, &InterReg9, rx, 29, right, INK_SOFT);
+void framedCover(Band &c, int x, int y, int s, int style, uint32_t t, bool animate) {
+  drawCover(c, x, y, s, style, t, animate);
+  c.drawRect(x, y, s, s, INKC);
+}
+
+void nowBars(Band &c, int x, int y, uint32_t t, uint16_t col) {  // three little bars
+  for (int k = 0; k < 3; k++) {
+    int h = playing ? 3 + (int)(4 * (1 + sinf(t * 0.012f + k * 1.9f))) : 3;
+    c.fillRect(x + k * 4, y - h, 2, h, col);
+  }
 }
 
 void drawLibrary(Band &c, uint32_t t) {
-  drawBackground(c);
+  drawSky(c);
   int n = tracks.size();
-  header(c, "Library", String(n) + " songs");
-  panel(c, LIST_X, LIST_Y, LIST_W, LIST_HT, 16, 26);
-  c.clip(LIST_X + 2, LIST_TOP, LIST_X + LIST_W - 2, LIST_BOT);
+  header(c, &RyeHead18, 26, "Library", String(n) + " songs", 33, true);
+  c.clip(0, LIST_TOP, W, LIST_BOT);
   for (int i = 0; i < n; i++) {
-    int y = LIST_TOP + i * ROW - (int)scrollY;
+    int y = LIST_TOP + 2 + i * ROW - (int)scrollY;
     if (!c.touches(y, ROW) || y > LIST_BOT || y + ROW < LIST_TOP) continue;
     bool s = (i == sel);
+    uint16_t fg = s ? INKC : PAPER;
     if (s) {
-      pill(c, LIST_X + 6, y + 2, LIST_W - 12, ROW - 4, 46, 150);
-      c.blendRect(LIST_X + 16, y + ROW - 3, LIST_W - 32, 1, ROSE_GLOW, 70);  // glow under the pill
+      c.fillRect(6, y, W - 12, ROW - 3, PAPER);
+      c.drawRect(8, y + 2, W - 16, ROW - 7, INKC);
+      c.fillTriangle(W - 16, y + 15, W - 16, y + 25, W - 11, y + 20, INKC);
     }
-    roundedCover(c, LIST_X + 12, y + 6, 34, tracks[i].style, t, s, 7);
-    int tx = LIST_X + 54, tw = LIST_W - 54 - 22;
-    text(c, &InterSemi13, tx, y + 21, fit(&InterSemi13, tracks[i].title, tw), s ? INK : INK_SOFT);
-    String meta = tracks[i].artist + (tracks[i].album.length() ? " - " + tracks[i].album : "");
-    text(c, &InterReg9, tx, y + 36, fit(&InterReg9, meta, tw), s ? INK_SOFT : INK_DIM);
-    if (i == currentTrack() && trackLoaded) {  // now playing: three little bars
-      for (int k = 0; k < 3; k++) {
-        int h = playing ? 3 + (int)(4 * (1 + sinf(t * 0.012f + k * 1.9f))) : 3;
-        c.fillRect(LIST_X + LIST_W - 18 + k * 4, y + 26 - h, 2, h, INK);
-      }
-    }
+    framedCover(c, 13, y + 5, 31, tracks[i].style, t, s);
+    int tx = 52, tw = W - 52 - 30;
+    text(c, &SerifB14, tx, y + 18, fit(&SerifB14, tracks[i].title, tw), fg);
+    String meta = tracks[i].artist + (tracks[i].album.length() ? " ` " + tracks[i].album : "");
+    text(c, &SerifR11, tx, y + 33, fit(&SerifR11, meta, tw), fg);
+    if (i == currentTrack() && trackLoaded) nowBars(c, W - 32, y + 24, t, fg);
   }
   c.noClip();
-  if (n * ROW > LIST_BOT - LIST_TOP) {  // slim scroll indicator inside the panel
-    int span = LIST_BOT - LIST_TOP - 8, total = max(1, n * ROW - (LIST_BOT - LIST_TOP));
-    int th = span * (LIST_BOT - LIST_TOP) / (n * ROW), y0 = LIST_TOP + 4 + (int)((span - th) * scrollY / total);
-    blendRound(c, LIST_X + LIST_W - 6, y0, 3, th, 1, WHITE, 150, 150);
+  if (n * ROW > LIST_BOT - LIST_TOP) {  // thin scroll mark on the right edge
+    int span = LIST_BOT - LIST_TOP - 6, total = max(1, n * ROW - (LIST_BOT - LIST_TOP));
+    int th = max(8, span * (LIST_BOT - LIST_TOP) / (n * ROW)), y0 = LIST_TOP + 3 + (int)((span - th) * scrollY / total);
+    c.fillRect(W - 3, y0, 2, th, PAPER);
   }
-  // hint pills
-  if (c.touches(294, 26)) {
-    pill(c, 8, 296, 96, 20, 30, 110);
-    c.drawCircle(22, 306, 4, INK);
-    c.fillCircle(22, 306, 2, INK);
-    text(c, &InterMed10, 31, 310, "Play", INK);
-    if (trackLoaded) {
-      pill(c, 112, 296, 120, 20, 30, 110);
-      c.fillTriangle(124, 302, 124, 310, 129, 306, INK);
-      text(c, &InterMed10, 135, 310, "Now Playing", INK);
-    }
+  if (n == 0) textC(c, &SerifI11, W / 2, 150, "No MP3s on the card", PAPER);
+  drawLand(c, t);
+}
+
+// Now Playing buttons, in focus order
+struct Btn { int16_t x, y, w, h; };
+const Btn BTN[6] = {{24, 240, 58, 28}, {91, 240, 58, 28}, {158, 240, 58, 28},
+                    {24, 280, 58, 26}, {91, 280, 26, 26}, {190, 280, 26, 26}};
+
+void drawButton(Band &c, int i) {
+  const Btn &b = BTN[i];
+  if (!c.touches(b.y, b.h)) return;
+  bool f = (i == focus);
+  uint16_t fg = f ? INKC : PAPER;
+  if (f) {
+    c.fillRect(b.x, b.y, b.w, b.h, PAPER);
+    c.drawRect(b.x + 2, b.y + 2, b.w - 4, b.h - 4, INKC);
+  } else c.drawRect(b.x, b.y, b.w, b.h, PAPER);
+  int cx = b.x + b.w / 2, cy = b.y + b.h / 2;
+  switch (i) {
+    case 0: c.fillRect(cx - 8, cy - 5, 2, 11, fg); c.fillTriangle(cx + 6, cy - 6, cx + 6, cy + 6, cx - 5, cy, fg); break;
+    case 1:
+      if (playing) { c.fillRect(cx - 5, cy - 6, 4, 13, fg); c.fillRect(cx + 2, cy - 6, 4, 13, fg); }
+      else c.fillTriangle(cx - 4, cy - 7, cx - 4, cy + 7, cx + 7, cy, fg);
+      break;
+    case 2: c.fillRect(cx + 7, cy - 5, 2, 11, fg); c.fillTriangle(cx - 5, cy - 6, cx - 5, cy + 6, cx + 6, cy, fg); break;
+    case 3:
+      c.fillTriangle(b.x + 9, cy, b.x + 13, cy - 4, b.x + 13, cy + 4, fg);
+      text(c, &SerifB14, b.x + 18, cy + 5, "Back", fg);
+      break;
+    case 4: c.fillRect(cx - 5, cy, 11, 2, fg); break;
+    case 5: c.fillRect(cx - 5, cy, 11, 2, fg); c.fillRect(cx - 1, cy - 5, 2, 11, fg); break;
   }
-  if (n == 0) textC(c, &InterMed10, W / 2, 160, "No MP3s on the card", INK);
 }
 
 void drawPlaying(Band &c, uint32_t t) {
-  drawBackground(c);
+  drawSky(c);
   int i = currentTrack();
   if (i < 0 || i >= (int)tracks.size()) return;
   const Track &tr = tracks[i];
-  header(c, playing ? "Now Playing" : "Paused", String(i + 1) + " of " + String(tracks.size()));
-  // the card: cover, title, artist
-  const int cx = 12, cy = 50, cw = W - 24, ch = 196;
-  panel(c, cx, cy, cw, ch, 18, 30);
-  const int cs = 128, covX = (W - cs) / 2, covY = cy + 10;
-  if (c.touches(covY, cs + 8)) {
-    blendRound(c, covX + 2, covY + 6, cs, cs, 12, SHADOW, 90, 40);
-    roundedCover(c, covX, covY, cs, tr.style, t, playing, 12);
+  header(c, &RyeHead15, 22, playing ? "Now Playing" : "Paused", String(i + 1) + "/" + String(tracks.size()), 30, false);
+  const int cs = 120, covX = (W - cs) / 2, covY = 40;
+  if (c.touches(covY - 3, cs + 6)) {
+    c.drawRect(covX - 3, covY - 3, cs + 6, cs + 6, PAPER);  // engraved double frame
+    framedCover(c, covX, covY, cs, tr.style, t, playing);
   }
-  int tw = textWidth(&InterSemi13, tr.title);
-  c.clip(cx + 10, cy + 140, cx + cw - 10, cy + ch);
-  if (tw <= cw - 24) textC(c, &InterSemi13, W / 2, cy + 160, tr.title, INK);
+  int tw = textWidth(&SerifB17, tr.title);
+  c.clip(10, 164, W - 10, 190);
+  if (tw <= W - 24) textC(c, &SerifB17, W / 2, 182, tr.title, PAPER);
   else {  // long titles glide across
     int loop = tw + 40, off = (int)((t / 35) % loop);
-    text(c, &InterSemi13, cx + 12 - off, cy + 160, tr.title, INK);
-    text(c, &InterSemi13, cx + 12 - off + loop, cy + 160, tr.title, INK);
+    text(c, &SerifB17, 12 - off, 182, tr.title, PAPER);
+    text(c, &SerifB17, 12 - off + loop, 182, tr.title, PAPER);
   }
   c.noClip();
-  textC(c, &InterMed10, W / 2, cy + 176, fit(&InterMed10, tr.artist, cw - 24), INK_SOFT);
-  String m = tr.album + (tr.year.length() ? " - " + tr.year : "");
-  textC(c, &InterReg9, W / 2, cy + 190, fit(&InterReg9, m, cw - 24), INK_DIM);
+  textC(c, &SerifR12, W / 2, 199, fit(&SerifR12, tr.artist, W - 24), PAPER);
+  String m = tr.album + (tr.year.length() ? " ` " + tr.year : "");
+  textC(c, &SerifI11, W / 2, 214, fit(&SerifI11, m, W - 24), PAPER);
   // progress
-  const int py = 254;
-  if (c.touches(py, 30)) {
-    panel(c, 12, py, W - 24, 28, 14, 26);
+  if (c.touches(220, 12)) {
     float p = clampf(playProgress, 0, 1);
-    int x0 = 28, len = W - 56, kx = x0 + (int)(len * p);
-    blendRound(c, x0, py + 13, len, 3, 1, WHITE, 60, 60);
-    blendRound(c, x0, py + 13, max(3, kx - x0), 3, 1, WHITE, 230, 230);
-    for (int k = 4; k >= 1; k--) c.fillCircle(kx, py + 14, 4 + k, mix(c.at(kx, py + 14) ? *c.at(kx, py + 14) : 0, ROSE_GLOW, 40));
-    c.fillCircle(kx, py + 14, 5, INK);
+    int x0 = 20, len = W - 40, kx = x0 + (int)(len * p);
+    c.fillRect(x0, 226, len, 1, PAPER);
+    c.fillRect(x0, 225, kx - x0, 3, PAPER);
+    c.fillCircle(kx, 226, 4, PAPER);
   }
-  // transport pills
-  if (c.touches(288, 30)) {
-    int y = 290;
-    pill(c, 40, y, 44, 24, 26, 100);
-    pill(c, 98, y, 44, 24, 46, 150);
-    pill(c, 156, y, 44, 24, 26, 100);
-    int m1 = 62, m2 = 120, m3 = 178, yc = y + 12;
-    c.fillTriangle(m1, yc - 5, m1, yc + 5, m1 - 7, yc, INK);
-    c.fillTriangle(m1 + 6, yc - 5, m1 + 6, yc + 5, m1 - 1, yc, INK);
-    if (playing) { c.fillRect(m2 - 5, yc - 6, 3, 12, INK); c.fillRect(m2 + 2, yc - 6, 3, 12, INK); }
-    else c.fillTriangle(m2 - 4, yc - 6, m2 - 4, yc + 6, m2 + 6, yc, INK);
-    c.fillTriangle(m3 - 6, yc - 5, m3 - 6, yc + 5, m3 + 1, yc, INK);
-    c.fillTriangle(m3, yc - 5, m3, yc + 5, m3 + 7, yc, INK);
-  }
-  // volume pop-up
-  if (millis() < volumeShownUntil && c.touches(118, 50)) {
-    panel(c, 30, 120, 180, 44, 16, 70);
-    text(c, &InterMed10, 44, 137, "Volume", INK);
-    int lv = (int)(volume * 20 / VOLUME_MAX + 0.5f);
-    textR(c, &InterMed10, 196, 137, String(lv * 5) + "%", INK_SOFT);
-    blendRound(c, 44, 146, 152, 4, 2, WHITE, 60, 60);
-    blendRound(c, 44, 146, max(4, 152 * lv / 20), 4, 2, WHITE, 240, 240);
+  for (int k = 0; k < 6; k++) drawButton(c, k);
+  // volume level between - and +
+  if (c.touches(280, 26)) {
+    int lv = (int)(volume * 8 / VOLUME_MAX + 0.5f);
+    for (int k = 0; k < 8; k++) {
+      int h = 4 + k * 2, x = 125 + k * 8, yb = 300;
+      if (k < lv) c.fillRect(x, yb - h, 5, h, PAPER);
+      else c.drawRect(x, yb - h, 5, h, PAPER);
+    }
   }
 }
 
@@ -605,35 +585,49 @@ bool begin() {
   band = new Band();
   if (!band->ok()) return false;
   band->setTextWrap(false);
-  initGlass();
+  initWest();
   initStitch();
   mode = BOOT;
   modeStart = millis();
   return true;
 }
 
+// Stick moves the highlight, press uses it.
 void update(Dir d, Click c) {
   int n = tracks.size();
   if (mode == BOOT) {
-    if (millis() - modeStart > BOOT_MS || c != NO_CLICK) mode = LIBRARY;
+    uint32_t t = millis() - modeStart;
+    if (t > BOOT_MS || (c != NO_CLICK && t > BOOT_SHOWN)) mode = LIBRARY;
     return;
   }
   if (mode == LIBRARY) {
     if (d == UP && sel > 0) sel--;
     if (d == DOWN && sel + 1 < n) sel++;
     if (c == SHORT_CLICK && n) {
-      playIndex(sel);
+      if (!(trackLoaded && sel == currentTrack())) playIndex(sel);  // the playing song just opens Now Playing
       trackLoaded = true;
+      focus = 1;
       mode = PLAYING;
     }
-    if (d == RIGHT && trackLoaded) mode = PLAYING;
   } else {
-    if (d == UP) changeVolume(+VOLUME_STEP);
-    if (d == DOWN) changeVolume(-VOLUME_STEP);
-    if (d == RIGHT) skip(+1);
-    if (d == LEFT) skip(-1);
-    if (c == SHORT_CLICK) setPaused(playing);
-    if (c == LONG_CLICK) {  // back to the list, music keeps playing
+    // button grid: 0 1 2 / 3 4 5
+    static const int8_t L[6] = {0, 0, 1, 3, 3, 4}, R[6] = {1, 2, 2, 4, 5, 5};
+    static const int8_t U[6] = {0, 1, 2, 0, 1, 2}, D[6] = {3, 4, 5, 3, 4, 5};
+    if (d == LEFT) focus = L[focus];
+    if (d == RIGHT) focus = R[focus];
+    if (d == UP) focus = U[focus];
+    if (d == DOWN) focus = D[focus];
+    if (c == SHORT_CLICK) {
+      switch (focus) {
+        case 0: skip(-1); break;
+        case 1: setPaused(playing); break;
+        case 2: skip(+1); break;
+        case 3: sel = currentTrack(); mode = LIBRARY; break;
+        case 4: changeVolume(-VOLUME_STEP); break;
+        case 5: changeVolume(+VOLUME_STEP); break;
+      }
+    }
+    if (c == LONG_CLICK) {  // shortcut back to the list, music keeps playing
       sel = currentTrack();
       mode = LIBRARY;
     }
@@ -645,12 +639,14 @@ void tick() {
   static uint32_t last = 0;
   if (millis() - last < 60) return;
   last = millis();
-  // ease the list toward the selected row
-  float target = sel * ROW - (LIST_BOT - LIST_TOP - ROW) / 2.0f;
-  float maxS = max(0.0f, (float)tracks.size() * ROW - (LIST_BOT - LIST_TOP));
-  target = clampf(target, 0, maxS);
-  scrollY += (target - scrollY) * 0.4f;
-  if (fabsf(target - scrollY) < 0.5f) scrollY = target;
+  // the list only scrolls when the highlight reaches its top or bottom edge
+  float view = LIST_BOT - LIST_TOP - 4;
+  if (sel * ROW < scrollTarget) scrollTarget = sel * ROW;
+  if (sel * ROW + ROW > scrollTarget + view) scrollTarget = sel * ROW + ROW - view;
+  float maxS = max(0.0f, (float)tracks.size() * ROW - view);
+  scrollTarget = clampf(scrollTarget, 0, maxS);
+  scrollY += (scrollTarget - scrollY) * 0.45f;
+  if (fabsf(scrollTarget - scrollY) < 0.5f) scrollY = scrollTarget;
   render();
 }
 
