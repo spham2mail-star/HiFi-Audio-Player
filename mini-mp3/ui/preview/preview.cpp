@@ -44,7 +44,7 @@ int main(int argc, char **argv) {
   out = fopen(argc > 1 ? argv[1] : "frames.bin", "wb");
   if (argc > 2) {  // cover sheet: every style at 140 px, 3 moments each
     y2k::begin();
-    y2k::initBackground();
+    y2k::initGlass();
     for (int st = 0; st < y2k::NSTYLES; st++)
       for (int k = 0; k < 3; k++) {
         for (int y = 0; y < 320; y += y2k::BAND) {
