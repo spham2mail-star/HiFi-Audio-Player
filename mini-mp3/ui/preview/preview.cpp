@@ -64,7 +64,7 @@ int main(int argc, char **argv) {
   std::reverse(tracks.begin(), tracks.end());  // the scan sorts by title; check the reorder
   y2k::applySongInfo();
   y2k::begin();
-  run(2600);                       // boot
+  run(3500);                       // boot
   y2k::update(NONE, NO_CLICK);
   run(1500);
   for (int k = 0; k < 4; k++) { y2k::update(DOWN, NO_CLICK); run(600); }

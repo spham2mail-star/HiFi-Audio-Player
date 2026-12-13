@@ -14,6 +14,12 @@
 #include <Fonts/FreeSansBold9pt7b.h>
 #include <Fonts/FreeSansBoldOblique12pt7b.h>
 #include "y2k_assets.h"
+#include "stitch_assets.h"
+
+// Name on the splash and menu: 0 = "Steven's", 1 = "Hi-Fi", 2 = "Stitch-Fi" (see ui/make_stitch.py)
+#ifndef TITLE_OPTION
+#define TITLE_OPTION 0
+#endif
 
 namespace y2k {
 
@@ -378,6 +384,60 @@ void battery(Band &c, int x, int y) {
   c.fillRect(x + 2, y + 2, 14 * batteryPct / 100, 5, col);
 }
 
+// ---------------- cross-stitch (splash + menu) ----------------
+uint16_t RED_A, RED_B, THREAD, THREAD_SOFT, PINK, ROSE;
+
+void initStitch() {
+  RED_A = rgb(200, 30, 42);
+  RED_B = rgb(186, 24, 36);   // weave: alternate pixels a shade darker
+  THREAD = rgb(255, 248, 244);
+  THREAD_SOFT = rgb(240, 170, 170);
+  PINK = rgb(255, 205, 205);
+  ROSE = rgb(240, 150, 150);
+}
+
+void drawFabric(Band &c) {
+  for (int y = c.top(); y < c.bottom(); y++) {
+    uint16_t *p = c.buf + (y - c.oy) * W;
+    for (int x = c.cx0; x < c.cx1; x++) p[x] = ((x ^ y) & 1) ? RED_B : RED_A;
+  }
+}
+
+static inline bool maskBit(const Mask &m, int x, int y) {
+  int bpr = (m.w + 7) / 8;
+  return pgm_read_byte(m.bits + y * bpr + x / 8) & (0x80 >> (x & 7));
+}
+
+// Stitched mask: each cell is a 2 x 2 patch, a bright thread pixel with softer neighbours.
+// Only rows [rowFrom, rowTo) of the mask are drawn (for the stitch-in animation).
+void stitchMask(Band &c, const Mask &m, int ox, int oy, int rowFrom = 0, int rowTo = 999, int alpha = 255) {
+  if (!c.touches(oy, m.h * 2)) return;
+  int r0 = max(rowFrom, max(0, (c.top() - oy) / 2)), r1 = min(min(rowTo, (int)m.h), (c.bottom() - oy + 1) / 2);
+  for (int r = r0; r < r1; r++)
+    for (int k = 0; k < m.w; k++)
+      if (maskBit(m, k, r)) {
+        int x = ox + k * 2, y = oy + r * 2;
+        c.blend(x, y, THREAD, alpha);
+        c.blend(x + 1, y, THREAD_SOFT, alpha * 3 / 5);
+        c.blend(x, y + 1, THREAD_SOFT, alpha * 3 / 5);
+      }
+}
+
+// Plain 1-pixel mask (the small print)
+void pixelMask(Band &c, const Mask &m, int ox, int oy, uint16_t col, int alpha = 255) {
+  if (!c.touches(oy, m.h)) return;
+  for (int r = max(0, c.top() - oy); r < m.h && oy + r < c.bottom(); r++)
+    for (int k = 0; k < m.w; k++)
+      if (maskBit(m, k, r)) c.blend(ox + k, oy + r, col, alpha);
+}
+
+void dottedH(Band &c, int x0, int x1, int y, uint16_t col) {
+  for (int x = x0; x < x1; x += 2) c.drawPixel(x, y, col);
+}
+void dottedV(Band &c, int x, int y0, int y1, uint16_t col) {
+  for (int y = y0; y < y1; y += 2) c.drawPixel(x, y, col);
+}
+
 // ---------------- state ----------------
 enum Mode { BOOT, LIBRARY, PLAYING };
 Mode mode = BOOT;
@@ -387,94 +447,90 @@ float scrollY = 0;
 bool trackLoaded = false;
 float bars[20], barPeak[20];
 
-const int HDR = 40, LIST_TOP = 44, LIST_BOT = 292, ROW = 56;
+const int LIST_TOP = 74, LIST_BOT = 298, ROW = 46;
 
 String two(int n) { return n < 10 ? "0" + String(n) : String(n); }
 
 // ---------------- screens ----------------
+// Splash: red cloth, the vine stitches itself in from the bottom, then the name from the top.
+const uint32_t BOOT_MS = 3400;
 void drawBoot(Band &c, uint32_t t) {
-  drawBackground(c, t + 4000);
-  // light streak across the middle
-  float sx = -80 + t * 0.22f;
-  for (int y = 150; y < 158; y++)
-    for (int x = 0; x < W; x++) {
-      float d = fabsf(x - sx) / 90.0f + fabsf(y - 154) / 3.5f;
-      if (d < 1) c.blend(x, y, WHITE, (int)(255 * (1 - d) * (1 - d)));
-    }
-  if (t > 450) {
-    String title = "MINI MP3";
-    int tw = textWidth(&FreeSansBoldOblique12pt7b, title);
-    int reveal = (int)((t - 450) * 0.45f);
-    c.clip(0, 0, (W - tw) / 2 + reveal, H);
-    chrome(c, &FreeSansBoldOblique12pt7b, (W - tw) / 2, 146, title);
-    c.noClip();
+  drawFabric(c);
+  int vineRows = (int)(VINE.h * clampf(t / 1300.0f, 0, 1));
+  stitchMask(c, VINE, 0, 0, VINE.h - vineRows, VINE.h);
+  const Mask &tv = *TITLE_V[TITLE_OPTION];
+  int tx = W - tv.w * 2 - 6, ty = (H - tv.h * 2) / 2 + 8;
+  if (t > 900) stitchMask(c, tv, tx, ty, 0, (int)((t - 900) / 7));
+  if (t > 1900) {
+    int a = (int)clampf((t - 1900) / 500.0f * 255, 0, 255);
+    const Mask &sv = *SUB_V[TITLE_OPTION];
+    pixelMask(c, sv, tx - sv.w - 6, ty + 4, THREAD, a);
+    const Mask &tp = *TOP[TITLE_OPTION];
+    pixelMask(c, tp, W - tp.w - 8, 8, THREAD, a);
   }
-  if (t > 1100 && ((t / 300) % 2 || t > 1900)) {
-    String s = "DIGITAL AUDIO SYSTEM";
-    small(c, (W - 6 * s.length()) / 2, 168, s, C_ICE);
-  }
-  // fade in from black
-  if (t < 600) c.blendRect(0, 0, W, H, 0, 255 - (int)(t * 255 / 600));
+  if (t < 300) c.blendRect(0, 0, W, H, 0, 255 - (int)(t * 255 / 300));
 }
 
+// Song menu in the cross-stitch style: vine down the left edge, script name on top.
 void drawLibrary(Band &c, uint32_t t) {
-  drawBackground(c, t);
+  drawFabric(c);
   int n = tracks.size();
-  // header
-  if (c.touches(0, HDR)) {
-    glass(c, 0, 0, W, HDR - 2, 90);
-    chrome(c, &FreeSansBoldOblique12pt7b, 10, 28, "MUSIC");
-    small(c, 104, 18, two(n) + " SONGS", C_ICE);
-    battery(c, 212, 15);
+  stitchMask(c, STRIP, 0, 0);
+  // a few stitches of the vine catch the light, one after another
+  for (int k = 0; k < 3; k++) {
+    int y = (int)((t / 9 + k * 107) % (STRIP.h * 2));
+    c.blendRect(0, y - 3, 44, 6, WHITE, 40);
   }
+  // header
+  const Mask &th = *TITLE_H[TITLE_OPTION];
+  stitchMask(c, th, 54, 6);
+  pixelMask(c, *SUB_H[TITLE_OPTION], 54, 56, PINK);
+  dottedH(c, 50, 234, 68, THREAD_SOFT);
   // list
-  c.clip(0, LIST_TOP, W, LIST_BOT);
+  c.clip(46, LIST_TOP, W, LIST_BOT);
   for (int i = 0; i < n; i++) {
     int y = LIST_TOP + i * ROW - (int)scrollY;
     if (!c.touches(y, ROW) || y > LIST_BOT || y + ROW < LIST_TOP) continue;
     bool s = (i == sel);
     if (s) {
-      float pulse = 0.5f + 0.5f * sinf(t * 0.006f);
-      c.blendGrad(4, y + 2, W - 8, ROW - 4, rgb(80, 170, 255), rgb(20, 60, 160), 110, 50);
-      uint16_t edge = lerpc(C_CYAN, WHITE, pulse);
-      c.drawRoundRect(4, y + 2, W - 8, ROW - 4, 4, edge);
-      c.blendRect(6, y + 3, W - 12, 1, WHITE, 120);
-      int ax = 224 + (int)(2 * sinf(t * 0.01f));
-      c.fillTriangle(ax, y + 22, ax, y + 34, ax + 6, y + 28, edge);
+      c.blendRect(48, y + 2, W - 54, ROW - 4, WHITE, 34);
+      uint16_t edge = lerpc(PINK, WHITE, 0.5f + 0.5f * sinf(t * 0.006f));
+      dottedH(c, 48, W - 6, y + 2, edge);
+      dottedH(c, 48, W - 6, y + ROW - 3, edge);
+      dottedV(c, 48, y + 2, y + ROW - 2, edge);
+      dottedV(c, W - 7, y + 2, y + ROW - 2, edge);
     }
-    // icon in a bevelled frame
-    c.fillRect(10, y + 5, 46, 46, s ? WHITE : rgb(60, 90, 140));
-    drawCover(c, 11, y + 6, 44, tracks[i].style, t, s);
-    if (!s) c.blendRect(11, y + 6, 44, 44, C_DEEP, 90);
-    int tx = 64, tw = 150;
-    text(c, &FreeSansBold9pt7b, tx, y + 21, fit(&FreeSansBold9pt7b, tracks[i].title, tw), s ? WHITE : rgb(200, 215, 240));
-    small(c, tx, y + 28, fit(nullptr, tracks[i].artist, tw), s ? C_CYAN : C_DIM);
+    // cover in a stitched frame
+    c.drawRect(52, y + 6, 36, 36, s ? THREAD : ROSE);
+    drawCover(c, 54, y + 8, 32, tracks[i].style, t, s);
+    int tx = 96, tw = W - tx - 12;
+    text(c, &FreeSansBold9pt7b, tx, y + 21, fit(&FreeSansBold9pt7b, tracks[i].title, tw), s ? WHITE : rgb(255, 225, 225));
+    small(c, tx, y + 27, fit(nullptr, tracks[i].artist, tw), PINK);
     String meta = tracks[i].album + (tracks[i].year.length() ? " - " + tracks[i].year : "");
-    small(c, tx, y + 39, fit(nullptr, meta, tw), s ? C_ICE : rgb(80, 105, 150));
-    if (i == currentTrack() && trackLoaded) {  // now-playing marker
-      int a = playing ? 160 + (int)(95 * sinf(t * 0.01f)) : 120;
-      c.blendRect(tx - 6, y + 10, 3, 34, C_CYAN, a);
+    small(c, tx, y + 37, fit(nullptr, meta, tw), ROSE);
+    if (i == currentTrack() && trackLoaded) {  // now-playing marker: a pulsing stitch
+      int a = playing ? 150 + (int)(105 * sinf(t * 0.01f)) : 150;
+      c.blendRect(W - 14, y + 20, 4, 4, WHITE, a);
     }
   }
   c.noClip();
-  // scroll bar
-  int span = LIST_BOT - LIST_TOP - 8, total = max(1, n * ROW - (LIST_BOT - LIST_TOP));
-  if (n * ROW > LIST_BOT - LIST_TOP) {
-    c.blendRect(236, LIST_TOP + 4, 2, span, WHITE, 40);
-    int th = span * (LIST_BOT - LIST_TOP) / (n * ROW);
-    c.fillRect(236, LIST_TOP + 4 + (int)((span - th) * scrollY / total), 2, th, C_CYAN);
+  if (n * ROW > LIST_BOT - LIST_TOP) {  // scroll position as a dotted thread
+    int span = LIST_BOT - LIST_TOP - 8, total = max(1, n * ROW - (LIST_BOT - LIST_TOP));
+    int th2 = span * (LIST_BOT - LIST_TOP) / (n * ROW), y0 = LIST_TOP + 4 + (int)((span - th2) * scrollY / total);
+    dottedV(c, 237, LIST_TOP + 4, LIST_TOP + 4 + span, ROSE);
+    c.fillRect(236, y0, 3, th2, THREAD);
   }
-  // footer hints
+  // footer
   if (c.touches(LIST_BOT, H - LIST_BOT)) {
-    c.blendRect(0, LIST_BOT + 2, W, 1, C_CYAN, 120);
-    c.drawCircle(14, 306, 4, C_ICE);
-    c.fillCircle(14, 306, 2, C_ICE);
-    small(c, 22, 303, "PLAY", C_ICE);
+    dottedH(c, 50, 234, LIST_BOT + 3, THREAD_SOFT);
+    c.drawCircle(56, 309, 4, THREAD);
+    c.fillCircle(56, 309, 2, THREAD);
+    small(c, 64, 306, "PLAY", THREAD);
     if (trackLoaded) {
-      c.fillTriangle(150, 302, 150, 310, 155, 306, C_ICE);
-      small(c, 160, 303, "NOW PLAYING", C_ICE);
+      c.fillTriangle(146, 305, 146, 313, 151, 309, THREAD);
+      small(c, 156, 306, "NOW PLAYING", THREAD);
     }
-    if (n == 0) small(c, 20, 150, "NO MP3S IN THE SD CARD ROOT", C_ICE);
+    if (n == 0) small(c, 54, 150, "NO MP3S ON THE CARD", THREAD);
   }
 }
 
@@ -586,6 +642,7 @@ bool begin() {
   if (!band->ok()) return false;
   band->setTextWrap(false);
   initBackground();
+  initStitch();
   mode = BOOT;
   modeStart = millis();
   return true;
@@ -594,7 +651,7 @@ bool begin() {
 void update(Dir d, Click c) {
   int n = tracks.size();
   if (mode == BOOT) {
-    if (millis() - modeStart > 2400 || c != NO_CLICK) mode = LIBRARY;
+    if (millis() - modeStart > BOOT_MS || c != NO_CLICK) mode = LIBRARY;
     return;
   }
   if (mode == LIBRARY) {
