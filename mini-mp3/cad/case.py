@@ -155,20 +155,30 @@ def l_post(cx, cy, sx, sy, z0, z1, leg=4.0, t=1.2):
     return a.union(b)
 
 
-def side_clips(shell, cx, cy, half_w, catch_z, bottom_z, along="x", w=6.0, t=0.8, bump=0.5):
+CLIP_GUSSET = 2.0   # triangular root fillet where a clip meets the face (Dec 13: a 0.8 mm TFT clip snapped)
+
+
+def side_clips(shell, cx, cy, half_w, catch_z, bottom_z, along="x", w=8.0, t=1.2, bump=0.4):
     """Two cantilever clips hanging from the face that catch a board's back face."""
+    g = CLIP_GUSSET
     for s in (-1, 1):
         if along == "x":
             xo = cx + s * (half_w + CLR)
             arm = box(min(xo, xo + s * t), max(xo, xo + s * t), cy - w / 2, cy + w / 2, bottom_z, FACE_IN + 0.01)
             pts = [(xo, catch_z), (xo - s * bump, catch_z), (xo, bottom_z)]
             bmp = cq.Workplane("XZ", origin=(0, cy + w / 2, 0)).polyline(pts).close().extrude(w)
+            xt = xo + s * t
+            gus = (cq.Workplane("XZ", origin=(0, cy + w / 2, 0))
+                   .polyline([(xt, FACE_IN + 0.01), (xt + s * g, FACE_IN + 0.01), (xt, FACE_IN - g)]).close().extrude(w))
         else:
             yo = cy + s * (half_w + CLR)
             arm = box(cx - w / 2, cx + w / 2, min(yo, yo + s * t), max(yo, yo + s * t), bottom_z, FACE_IN + 0.01)
             pts = [(yo, catch_z), (yo - s * bump, catch_z), (yo, bottom_z)]
             bmp = (cq.Workplane("YZ", origin=(cx - w / 2, 0, 0)).polyline(pts).close().extrude(w))
-        shell = shell.union(arm).union(bmp)
+            yt = yo + s * t
+            gus = (cq.Workplane("YZ", origin=(cx - w / 2, 0, 0))
+                   .polyline([(yt, FACE_IN + 0.01), (yt + s * g, FACE_IN + 0.01), (yt, FACE_IN - g)]).close().extrude(w))
+        shell = shell.union(arm).union(bmp).union(gus)
     return shell
 
 
@@ -209,7 +219,7 @@ for cx, sx in ((jx0, -1), (jx1, 1)):
         py0 = cy - 2.5 if sy > 0 else cy
         front = front.union(box(px0, px0 + 2.5, py0, py0 + 2.5, JOY_TOP, FACE_IN + 0.01))
 front = side_clips(front, JOY_CX - 8, JOY_CY, JOY_H / 2, JOY_TOP - JOY_T - 0.1,
-                   JOY_TOP - JOY_T - 1.6, "y", w=6.0, t=1.0, bump=0.6)
+                   JOY_TOP - JOY_T - 1.6, "y", w=8.0, t=1.2, bump=0.5)
 
 # Perfboard ledges (solder side rests on them)
 for sx in (-1, 1):
