@@ -587,7 +587,13 @@ void readBattery() {
   static float vf = 0;
   if (millis() - last < 2000 && vf > 0) return;
   last = millis();
-  float v = analogReadMilliVolts(BAT_ADC) * 2.0f / 1000.0f;   // undo the divider
+  int mv = analogReadMilliVolts(BAT_ADC);
+  float v = mv * 2.0f / 1000.0f;                                // undo the divider
+  static uint32_t lastLog = 0;
+  if (millis() - lastLog > 10000 || lastLog == 0) {             // shows up in the serial monitor
+    lastLog = millis();
+    Serial.printf("batt: pin %d mV -> %.2f V, pct %d\n", mv, v, batteryPct);
+  }
   if (v < 2.5f) { batteryPct = -1; return; }                    // nothing connected
   vf = (vf <= 0) ? v : vf * 0.8f + v * 0.2f;
   // Rough LiPo curve: 3.3 V = empty, 4.15 V = full
