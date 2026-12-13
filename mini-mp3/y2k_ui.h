@@ -124,7 +124,7 @@ const Style STYLES[] = {
   {&HORSE, GALLOP, CLOUDS, {150, 200, 255}, {235, 245, 255}, {120, 170, 220}, {40, 60, 110}}, // 3 pastel
   {&RABBIT, HOP, FOREST_BG, {0, 0, 0}, {0, 0, 0}, {30, 60, 10}, {250, 250, 210}},           // 4 forest
   {&DEER, LEAP, BUBBLES, {0, 90, 110}, {0, 30, 50}, {0, 40, 55}, {170, 255, 240}},           // 5 teal
-  {&HORSE, GALLOP, SUN, {255, 60, 60}, {60, 0, 20}, {30, 0, 10}, {10, 0, 0}},                // 6 red
+  {&HORSE, GALLOP, SUN, {255, 225, 200}, {250, 170, 150}, {30, 0, 10}, {10, 0, 0}},           // 6 red dusk (light sky so the horse reads)
 };
 const int NSTYLES = sizeof(STYLES) / sizeof(STYLES[0]);
 
@@ -153,10 +153,10 @@ void drawSprite(Band &c, const Sprite &s, int f, int x, int yb, float scale, uin
 uint16_t SKY, SKY_DOT, PAPER, INKC;
 
 void initWest() {
-  SKY = rgb(114, 27, 35);      // stevie's maroon swatch
-  SKY_DOT = rgb(150, 70, 78);  // the fine dot screen on the sky
-  PAPER = rgb(246, 238, 218);  // cream
-  INKC = rgb(104, 22, 32);     // ink on the cream
+  SKY = rgb(72, 10, 18);       // stevie's maroon, pushed darker (the IPS panel shows colours lighter)
+  SKY_DOT = rgb(102, 34, 42);  // the fine dot screen on the sky
+  PAPER = rgb(238, 224, 196);  // cream
+  INKC = rgb(64, 8, 16);       // ink on the cream
 }
 
 // Turns the colour cover into a two-tone engraving: dark areas become solid ink, mid tones
@@ -322,10 +322,10 @@ void textR(Band &c, const GFXfont *f, int rx, int y, const String &s, uint16_t c
 uint16_t RED_A, RED_B, THREAD, THREAD_SOFT;
 
 void initStitch() {
-  RED_A = rgb(114, 27, 35);  // stevie's maroon
-  RED_B = rgb(104, 23, 31);  // weave: alternate pixels a shade darker
-  THREAD = rgb(255, 248, 244);
-  THREAD_SOFT = rgb(235, 190, 185);
+  RED_A = rgb(72, 10, 18);  // stevie's maroon, darker
+  RED_B = rgb(64, 8, 15);  // weave: alternate pixels a shade darker
+  THREAD = rgb(238, 224, 196);
+  THREAD_SOFT = rgb(190, 150, 140);
 }
 
 void drawFabric(Band &c) {
@@ -389,9 +389,9 @@ void battery(Band &c, int x, int y, uint16_t col) {
 }
 
 // Title left, small italic note + battery right, engraved rule(s) underneath.
-void header(Band &c, const GFXfont *f, int base, const String &title, const String &right, int ruleY, bool twoRules) {
+void header(Band &c, const GFXfont *f, int base, const String &title, const String &right, int ruleY, bool twoRules, int titleX = 10) {
   if (!c.touches(0, ruleY + 3)) return;
-  text(c, f, 10, base, title, PAPER);
+  text(c, f, titleX, base, title, PAPER);
   battery(c, W - 28, base - 12, PAPER);
   textR(c, &SerifI11, W - 36, base - 2, right, PAPER);
   c.fillRect(8, ruleY, W - 16, 1, PAPER);
@@ -493,10 +493,10 @@ void drawLibrary(Band &c, uint32_t t) {
   drawLand(c, t);
 }
 
-// Now Playing buttons, in focus order
+// Now Playing buttons, in focus order (Back sits in the header)
 struct Btn { int16_t x, y, w, h; };
 const Btn BTN[6] = {{24, 240, 58, 28}, {91, 240, 58, 28}, {158, 240, 58, 28},
-                    {24, 280, 58, 26}, {91, 280, 26, 26}, {190, 280, 26, 26}};
+                    {6, 6, 54, 22}, {40, 280, 26, 26}, {174, 280, 26, 26}};
 
 void drawButton(Band &c, int i) {
   const Btn &b = BTN[i];
@@ -516,8 +516,8 @@ void drawButton(Band &c, int i) {
       break;
     case 2: c.fillRect(cx + 7, cy - 5, 2, 11, fg); c.fillTriangle(cx - 5, cy - 6, cx - 5, cy + 6, cx + 6, cy, fg); break;
     case 3:
-      c.fillTriangle(b.x + 9, cy, b.x + 13, cy - 4, b.x + 13, cy + 4, fg);
-      text(c, &SerifB14, b.x + 18, cy + 5, "Back", fg);
+      c.fillTriangle(b.x + 7, cy, b.x + 11, cy - 4, b.x + 11, cy + 4, fg);
+      text(c, &SerifB14, b.x + 15, cy + 5, "Back", fg);
       break;
     case 4: c.fillRect(cx - 5, cy, 11, 2, fg); break;
     case 5: c.fillRect(cx - 5, cy, 11, 2, fg); c.fillRect(cx - 1, cy - 5, 2, 11, fg); break;
@@ -529,7 +529,8 @@ void drawPlaying(Band &c, uint32_t t) {
   int i = currentTrack();
   if (i < 0 || i >= (int)tracks.size()) return;
   const Track &tr = tracks[i];
-  header(c, &RyeHead15, 22, playing ? "Now Playing" : "Paused", String(i + 1) + "/" + String(tracks.size()), 30, false);
+  header(c, &RyeHead15, 22, playing ? "Now Playing" : "Paused", String(i + 1) + "/" + String(tracks.size()), 32, false, 68);
+  drawButton(c, 3);  // Back, top left
   const int cs = 120, covX = (W - cs) / 2, covY = 40;
   if (c.touches(covY - 3, cs + 6)) {
     c.drawRect(covX - 3, covY - 3, cs + 6, cs + 6, PAPER);  // engraved double frame
@@ -555,12 +556,12 @@ void drawPlaying(Band &c, uint32_t t) {
     c.fillRect(x0, 225, kx - x0, 3, PAPER);
     c.fillCircle(kx, 226, 4, PAPER);
   }
-  for (int k = 0; k < 6; k++) drawButton(c, k);
+  for (int k = 0; k < 6; k++) if (k != 3) drawButton(c, k);
   // volume level between - and +
   if (c.touches(280, 26)) {
     int lv = (int)(volume * 8 / VOLUME_MAX + 0.5f);
     for (int k = 0; k < 8; k++) {
-      int h = 4 + k * 2, x = 125 + k * 8, yb = 300;
+      int h = 4 + k * 2, x = 88 + k * 8, yb = 300;
       if (k < lv) c.fillRect(x, yb - h, 5, h, PAPER);
       else c.drawRect(x, yb - h, 5, h, PAPER);
     }
@@ -610,9 +611,9 @@ void update(Dir d, Click c) {
       mode = PLAYING;
     }
   } else {
-    // button grid: 0 1 2 / 3 4 5
-    static const int8_t L[6] = {0, 0, 1, 3, 3, 4}, R[6] = {1, 2, 2, 4, 5, 5};
-    static const int8_t U[6] = {0, 1, 2, 0, 1, 2}, D[6] = {3, 4, 5, 3, 4, 5};
+    // button layout: Back (3) top left / prev 0, play 1, next 2 / vol- 4, vol+ 5
+    static const int8_t L[6] = {0, 0, 1, 3, 4, 4}, R[6] = {1, 2, 2, 3, 5, 5};
+    static const int8_t U[6] = {3, 3, 3, 3, 0, 2}, D[6] = {4, 4, 5, 1, 4, 5};
     if (d == LEFT) focus = L[focus];
     if (d == RIGHT) focus = R[focus];
     if (d == UP) focus = U[focus];
