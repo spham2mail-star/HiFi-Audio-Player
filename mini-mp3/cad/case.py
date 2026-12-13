@@ -22,7 +22,7 @@ import cadquery as cq
 
 # ---------------- Stack-up (sets the depth) ----------------
 WALL = 2.0
-HDR_H = 8.5             # female header height under ESP32 / DAC (2.5 if soldered flat)
+HDR_H = 2.5             # ESP32 / DAC soldered flat: plastic pin spacer only (stevie, Dec 11)
 PB_T = 1.6
 TFT_T = 4.0             # TFT glass + PCB (est)
 TFT_GAP = 4.0           # TFT back to perfboard front: room for the TFT's pins + wires
@@ -30,6 +30,9 @@ ESP_PARTS = 3.3         # WROOM can / USB-C height under the ESP32 PCB
 MT_H = 6.0              # MT3608 incl. trimmer (est)
 
 D = math.ceil(WALL + MT_H + 0.5 + ESP_PARTS + 1.6 + HDR_H + PB_T + TFT_GAP + TFT_T + WALL)
+# keep >= 2.5 mm between the joystick board's underside (pins, solder joints) and the SD module
+# taped on the battery: needs D >= 29 once the ESP32 / DAC are soldered flat
+D = max(D, 29)
 W, H = 60.0, 130.0
 R_CORNER = 8.0
 CLR = 0.2
@@ -47,7 +50,7 @@ WIN_W, WIN_H = ACT_W + 1.0, ACT_H + 1.0
 TFT_BACK = FACE_IN - TFT_T
 
 # ---------------- Perfboard (cut to 50 x 62) ----------------
-PB_W, PB_H = 50.0, 62.0
+PB_W, PB_H = 46.5, 61.5      # 18 x 24 holes cut from the 28 x 18 board (measure)
 PB_TOP_Y = IY1 - 1.0
 PB_Y0 = PB_TOP_Y - PB_H
 PB_FRONT = TFT_BACK - TFT_GAP
@@ -55,7 +58,7 @@ PB_BACK = PB_FRONT - PB_T
 
 # ---------------- ESP32 DevKit 30-pin, USB-C at the top ----------------
 ESP_W, ESP_L = 28.5, 51.0
-ESP_X0 = -PB_W / 2 + 0.5
+ESP_X0 = -24.5          # ESP32 overhangs the 18-hole board edge by ~1.5 mm
 ESP_CX = ESP_X0 + ESP_W / 2
 ESP_TOP_Y = IY1 - 1.5
 ESP_PCB_FRONT = PB_BACK - HDR_H
@@ -203,6 +206,9 @@ for sx in (-1, 1):
     for (ya, yb) in RAIL_SEGS:
         xa, xb = sx * (PB_W / 2 - 1.0), sx * (IX + 0.5)
         front = front.union(box(min(xa, xb), max(xa, xb), ya, yb, PB_FRONT, FACE_IN + 0.01))
+        # side fence: locates the narrower 18-hole board left/right
+        fa, fb = sx * (PB_W / 2 + CLR), sx * (IX + 0.5)
+        front = front.union(box(min(fa, fb), max(fa, fb), ya, yb, max(PB_BACK + 0.4, SPLIT + 0.5), PB_FRONT))
 
 # Hook windows
 for sx in (-1, 1):

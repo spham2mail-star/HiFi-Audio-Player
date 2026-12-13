@@ -60,7 +60,7 @@
 //     drives earbuds from its own jack. Uses the same two pins plus DIN on 32,
 //     so pull the output-stage wires off D25/D26 before switching.
 #ifndef USE_I2S_DAC
-#define USE_I2S_DAC 0
+#define USE_I2S_DAC 1
 #endif
 #define I2S_LCK    25   // board pin LCK (word select)
 #define I2S_BCK    26   // board pin BCK
