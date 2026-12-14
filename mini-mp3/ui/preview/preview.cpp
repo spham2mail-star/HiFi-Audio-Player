@@ -67,18 +67,19 @@ int main(int argc, char **argv) {
   run(5600);                       // boot: stitch-in, then a 3 s hold
   y2k::update(NONE, NO_CLICK);
   run(1500);
-  for (int k = 0; k < 5; k++) { y2k::update(DOWN, NO_CLICK); run(600); }  // highlight walks down, list scrolls at the edge
-  y2k::update(UP, NO_CLICK); run(700);
-  y2k::update(NONE, SHORT_CLICK); run(3500);    // play
-  y2k::update(RIGHT, NO_CLICK); run(500);       // highlight next
-  y2k::update(NONE, SHORT_CLICK); run(2500);    // next song
-  y2k::update(DOWN, NO_CLICK); run(500);        // highlight vol+
-  y2k::update(NONE, SHORT_CLICK); run(400);
-  y2k::update(NONE, SHORT_CLICK); run(800);
-  y2k::update(LEFT, NO_CLICK); run(400);
-  y2k::update(LEFT, NO_CLICK); run(600);        // highlight Back
+  for (int k = 0; k < 5; k++) { y2k::update(DOWN, NO_CLICK); run(700); }  // highlight walks down, list scrolls at the edge
+  y2k::update(UP, NO_CLICK); run(800);
+  y2k::update(NONE, SHORT_CLICK); run(4000);    // play
+  y2k::update(RIGHT, NO_CLICK); run(700);       // highlight next
+  y2k::update(NONE, SHORT_CLICK); run(3500);    // next song
+  y2k::update(DOWN, NO_CLICK); run(700);        // highlight vol+
+  y2k::update(NONE, SHORT_CLICK); run(500);
+  y2k::update(NONE, SHORT_CLICK); run(900);
+  y2k::update(UP, NO_CLICK); run(600);          // back to the transport row
+  y2k::update(UP, NO_CLICK); run(900);          // highlight Back (top left)
   y2k::update(NONE, SHORT_CLICK); run(2000);    // back to the list
-  y2k::update(UP, NO_CLICK); run(1500);
+  y2k::update(UP, NO_CLICK); run(1200);
+  y2k::update(UP, NO_CLICK); run(2000);
   fclose(out);
   return 0;
 }
