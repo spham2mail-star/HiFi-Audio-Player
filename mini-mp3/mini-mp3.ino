@@ -50,7 +50,7 @@
 #define TFT_DC     22
 #define TFT_RST    21
 #define TFT_BL     17   // backlight (module pin BLK / BL / LED)
-#define TFT_ROTATION 0   // 0 = portrait; use 2 if the picture is upside down
+#define TFT_ROTATION 2   // 0 = portrait; use 2 if the picture is upside down
 #define TFT_INVERT true // most 2.0" IPS ST7789 modules need inverted colours; set false if colours look negative
 #define BAT_ADC    39   // VN: LiPo + through 100k/100k divider (leave unconnected for USB-only)
 #define SD_SCK     18
