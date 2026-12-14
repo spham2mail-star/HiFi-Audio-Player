@@ -80,7 +80,7 @@
 
 // ---------------- Tuning ----------------
 // Flip these if the joystick is mounted rotated in the case.
-#define JOY_SWAP_XY   true      // joystick board is mounted rotated 90 deg in the case
+#define JOY_SWAP_XY   false     // measured in the case: X/Y not swapped (up y=0, down y=4095, left x=0, right x=4095)
 #define JOY_INVERT_X  false
 #define JOY_INVERT_Y  true     // KY-023: pushing "up" usually reads low
 
