@@ -2,7 +2,7 @@
 
 Quick side build: ESP32 DevKit V1 (USB-C) playing MP3s from microSD through a
 PCM5102A I2S DAC (or the ESP32's built-in DAC for breadboard tests) to a 3.5 mm
-jack, with a 2.0" ST7789 240x320 IPS menu, a clickable joystick and a LiPo battery. Full plan, wiring and enclosure: see the project plan doc.
+jack, with a 2.0" ST7789 240x320 IPS screen, a clickable joystick and a LiPo battery.
 
 ## Pinout
 
@@ -25,8 +25,8 @@ flashing. Don't power from the boost and the ESP32's USB at the same time.
 
 ## Display
 
-If colours look like a photo negative, set `TFT_INVERT false`. If the image is
-offset or mirrored, try `tft.setRotation(2)`.
+If colours look like a photo negative, set `TFT_INVERT false`. `TFT_ROTATION` is 2
+for the case (screen flipped 180 degrees); use 0 on the breadboard if it shows upside down.
 
 ## PCM5102A I2S DAC
 
@@ -64,18 +64,23 @@ would short one of its outputs to ground.
 
 ## SD card
 
-FAT32, MP3 files in the root folder. The list shows the ID3 title (or the file name)
-sorted A to Z; artist and album come from the ID3 tags.
+FAT32, MP3 files in the root folder (subfolders are skipped). Title, artist and album
+come from the ID3 tags, or the file name if there are none (`Artist - Title.mp3`).
+The seven songs in the song table at the bottom of `y2k_ui.h` get their own covers and
+come first; the rest follow A to Z and reuse the covers.
 
 ## Controls
 
-| Screen | Up / Down | Click | Hold click | Right | Left |
-| --- | --- | --- | --- | --- | --- |
-| Library | Scroll | Play song | | Now Playing | |
-| Now Playing | Volume | Pause / resume | Back to Library | Next track | Previous track |
+The stick moves a highlight and a press uses it.
+
+| Screen | Stick | Press | Hold press |
+| --- | --- | --- | --- |
+| Library | Up / down moves the highlight | Play the song (opens Now Playing if it is already playing) | |
+| Now Playing | Moves between Back (top left), previous, play/pause, next, volume - / + | Use the highlighted button | Back to Library |
 
 If directions come out rotated after mounting the joystick, change
-`JOY_SWAP_XY`, `JOY_INVERT_X` and `JOY_INVERT_Y` at the top of the sketch.
+`JOY_SWAP_XY`, `JOY_INVERT_X` and `JOY_INVERT_Y` at the top of the sketch (in the case:
+no swap, Y inverted). The UI itself is described in `ui/README.md`.
 
 ## Safety
 
@@ -84,8 +89,8 @@ the DAC slowly, but the coupling caps can still thump.
 
 ## Serial debug
 
-At 115200 baud the sketch logs joystick moves and clicks, plus playback stats while
-a song plays. Send `p` to play the selected song, `n` for the next track and `j` to
+At 115200 baud the sketch logs joystick moves and clicks, the battery divider reading
+every 10 s, plus playback stats while a song plays. Send `p` to play the selected song, `n` for the next track and `j` to
 toggle a live readout of the raw joystick values (handy for setting the flags above).
 `t` toggles a 440 Hz test tone, `i` prints each file's header bytes, and `m` reads the
 voltage on VP (GPIO36) twice a second: put a jumper from VP to any point in the
