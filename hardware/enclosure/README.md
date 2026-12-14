@@ -1,6 +1,6 @@
-# Case CAD (v3: fits the Dec 13 perfboard build)
+# Enclosure (v3)
 
-`case.py` is the parametric model (CadQuery). `out/` has STEP files (open in
+`case.py` is the parametric model (CadQuery). `exports/` has STEP files (open in
 SolidWorks as editable solid bodies) and STLs for Cura. Edit the numbers at the
 top of `case.py` and run `python case.py` to regenerate.
 

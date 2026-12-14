@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 r"""
-Cover-flow pre-renderer for the Mini MP3 player (2.0" ST7789, 240x320 portrait).
+Cover-flow pre-renderer for the HiFi Audio Player (2.0" ST7789, 240x320 portrait).
 
 Reads the MP3s in the root of the SD card, groups them into albums by their
 ID3 album tag, gives every album a cover (from your photos, or generated art

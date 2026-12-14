@@ -1,5 +1,5 @@
 /*
- * Mini MP3 Player
+ * HiFi Audio Player
  * ESP32 DevKit V1 + built-in DAC (GPIO25 = L, GPIO26 = R) or a PCM5102A
  * I2S DAC board (set USE_I2S_DAC below) + 2.0" ST7789 240x320 TFT
  * + analog joystick with click + microSD module.
@@ -722,7 +722,7 @@ void showMessage(const char *line1, const char *line2 = "") {
 void setup() {
   Serial.begin(115200);
   delay(300);
-  Serial.println("--- Mini MP3 booting ---");
+  Serial.println("--- HiFi Audio Player booting ---");
 
 #if !USE_I2S_DAC
   softStartDac();
@@ -744,7 +744,7 @@ void setup() {
     Serial.println("Not enough RAM for display canvases, display off");
     haveDisplay = false;
   }
-  showMessage("Mini MP3", "Reading SD...");
+  showMessage("HiFi Player", "Reading SD...");
 
   SPI.begin(SD_SCK, SD_MISO, SD_MOSI, SD_CS);
   // Breadboard wiring often can't do fast SPI, so step the clock down until the card mounts.
@@ -772,7 +772,7 @@ void setup() {
   } else {
     scanTracks();
 #if USE_Y2K_UI
-    y2k::applySongInfo();  // fixes stevie's 7 songs' tags and picks their covers
+    y2k::applySongInfo();  // fixes the 7 known songs' tags and picks their covers
 #endif
   }
   Serial.printf("Found %u tracks\n", (unsigned)tracks.size());

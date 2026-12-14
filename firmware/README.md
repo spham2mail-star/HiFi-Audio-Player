@@ -1,6 +1,6 @@
-# Mini MP3 Player
+# Firmware
 
-Quick side build: ESP32 DevKit V1 (USB-C) playing MP3s from microSD through a
+Arduino firmware for the player: an ESP32 DevKit V1 (USB-C) playing MP3s from microSD through a
 PCM5102A I2S DAC (or the ESP32's built-in DAC for breadboard tests) to a 3.5 mm
 jack, with a 2.0" ST7789 240x320 IPS screen, a clickable joystick and a LiPo battery.
 
@@ -60,7 +60,7 @@ would short one of its outputs to ground.
    Download ZIPs of [arduino-audio-tools](https://github.com/pschatzmann/arduino-audio-tools)
    and [arduino-libhelix](https://github.com/pschatzmann/arduino-libhelix) and add them with
    Sketch > Include Library > Add .ZIP Library.
-4. Open `mini-mp3/mini-mp3.ino` and upload. Serial monitor at 115200 lists the tracks found.
+4. Open `hifi-player/hifi-player.ino` and upload. Serial monitor at 115200 lists the tracks found.
 
 ## SD card
 
@@ -80,7 +80,7 @@ The stick moves a highlight and a press uses it.
 
 If directions come out rotated after mounting the joystick, change
 `JOY_SWAP_XY`, `JOY_INVERT_X` and `JOY_INVERT_Y` at the top of the sketch (in the case:
-no swap, Y inverted). The UI itself is described in `ui/README.md`.
+no swap, Y inverted). The UI itself is described in [`tools/ui-assets/README.md`](../tools/ui-assets/README.md).
 
 ## Safety
 

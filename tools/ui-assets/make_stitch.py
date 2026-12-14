@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Cross-stitch art for the splash and the song menu: ../stitch_assets.h
+Cross-stitch art for the splash and the song menu: firmware/hifi-player/stitch_assets.h
 
     pip install pillow numpy
     python make_stitch.py
@@ -8,7 +8,7 @@ Cross-stitch art for the splash and the song menu: ../stitch_assets.h
 Everything is a 1-bit mask. Stitch masks use one cell per 2 x 2 screen pixels (the
 firmware draws each cell as a small stitch). Text masks for the small print are
 1 cell = 1 pixel. The vines are drawn here from curves (original art, inspired by
-the red cross-stitch book cover stevie liked). The script lettering is Great Vibes (OFL).
+a red cross-stitch book cover). The script lettering is Great Vibes (OFL).
 """
 import math
 from pathlib import Path
@@ -17,7 +17,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 HERE = Path(__file__).resolve().parent
-OUT = HERE.parent / "stitch_assets.h"
+OUT = HERE.parents[1] / "firmware" / "hifi-player" / "stitch_assets.h"
 SCRIPT = HERE / "fonts" / "GreatVibes-Regular.ttf"
 SMALL = HERE.parent / "coverflow" / "fonts" / "Inter-Medium.otf"
 SS = 12  # supersampling per cell

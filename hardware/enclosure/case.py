@@ -1,5 +1,5 @@
 """
-Mini MP3 player case v2: 2.0" ST7789 TFT, PCM5102A DAC, LiPo + TP4056 + MT3608.
+HiFi Audio Player case v2: 2.0" ST7789 TFT, PCM5102A DAC, LiPo + TP4056 + MT3608.
 Parametric CadQuery model.
 
 Run:  python case.py            (writes STEP + STL into ./out)
@@ -22,7 +22,7 @@ import cadquery as cq
 
 # ---------------- Stack-up (sets the depth) ----------------
 WALL = 2.0
-HDR_H = 2.5             # ESP32 / DAC soldered flat: plastic pin spacer only (stevie, Dec 11)
+HDR_H = 2.5             # ESP32 / DAC soldered flat: plastic pin spacer only (measured Dec 11)
 PB_T = 1.6
 TFT_T = 4.0             # TFT glass + PCB (est)
 GLASS_TO_PB = 9.0       # front of the TFT glass to the perfboard solder-side surface, wires pressed flat (measured Dec 13)
@@ -320,7 +320,7 @@ STICK_A, STICK_B, SOCKET_CLR = 2.0, 1.0, 0.15
 CAP_D, CAP_T, BOSS_A, BOSS_B, BOSS_L, SOCKET_DEPTH = 18.0, 4.5, 5.0, 4.0, 6.0, 5.0
 
 
-DISH_D, DISH_DEPTH = 14.0, 0.9   # concave thumb dish (stevie picked style A, Dec 13); 4.5 mm thick for sanding
+DISH_D, DISH_DEPTH = 14.0, 0.9   # concave thumb dish (style A, chosen Dec 13); 4.5 mm thick for sanding
 
 
 def thumb_cap():
@@ -374,7 +374,7 @@ def envelopes():
 
 if __name__ == "__main__":
     print(f"Case {W:.0f} x {H:.0f} x {D} mm")
-    out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "out")
+    out = os.path.join(os.path.dirname(os.path.abspath(__file__)), "exports")
     os.makedirs(out, exist_ok=True)
     for f in os.listdir(out):
         os.remove(os.path.join(out, f))

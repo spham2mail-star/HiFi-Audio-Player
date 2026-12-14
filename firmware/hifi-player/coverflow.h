@@ -1,5 +1,5 @@
 // Cover-flow UI: plays the screens that coverflow/render.py pre-rendered to /cf on the SD card.
-// See coverflow/README.md for the file format. Included from mini-mp3.ino after the player
+// See tools/coverflow/README.md for the file format. Included from hifi-player.ino after the player
 // commands, so it can use tft, tracks, playIndex() and friends.
 //
 // Every screen is a "scene" file: frame 0 = whole screen, frames 1..S = shimmer loop steps,

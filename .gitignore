@@ -1,1 +1,18 @@
+# Python
 __pycache__/
+*.pyc
+.venv/
+
+# Build output
+build/
+*.bin
+*.elf
+
+# Generated previews
+tools/ui-assets/preview/preview.gif
+
+# OS / editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

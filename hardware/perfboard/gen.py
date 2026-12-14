@@ -195,7 +195,7 @@ Wtot = lx + 360; Htot = oy1 + ROWS*P + 230
 svg = f'''<svg xmlns="http://www.w3.org/2000/svg" width="{Wtot}" height="{Htot}" font-family="Helvetica, Arial, sans-serif">
 <defs><pattern id="hatch" width="8" height="8" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="8" stroke="#1f4e9a" stroke-width="2"/></pattern></defs>
 <rect width="100%" height="100%" fill="#fff"/>
-<text x="{ox1}" y="40" font-size="26" font-weight="800">Mini MP3 v3 perfboard: 18 x 24 holes (50 x 70 mm board, no cutting)</text><text x="{ox1}" y="{oy1+ROWS*P+70}" font-size="14" fill="#333">Hole names (letter + row) are for this board only, not your breadboard's 30-to-1 column numbers.</text><text x="{ox1}" y="{oy1+ROWS*P+92}" font-size="14" fill="#333">Measured: ESP32 pin rows 1.0 in (H to R). DAC header VIN GND LCK DIN BCK SCK in row 1, jack opens out the LEFT edge (module side).</text>
+<text x="{ox1}" y="40" font-size="26" font-weight="800">HiFi Audio Player v3 perfboard: 18 x 24 holes (50 x 70 mm board, no cutting)</text><text x="{ox1}" y="{oy1+ROWS*P+70}" font-size="14" fill="#333">Hole names (letter + row) are for this board only, not your breadboard's 30-to-1 column numbers.</text><text x="{ox1}" y="{oy1+ROWS*P+92}" font-size="14" fill="#333">Measured: ESP32 pin rows 1.0 in (H to R). DAC header VIN GND LCK DIN BCK SCK in row 1, jack opens out the LEFT edge (module side).</text>
 {''.join(s)}
 {''.join(leg)}
 </svg>'''

@@ -1,0 +1,7 @@
+# Generated firmware data: keep it out of diffs and the language stats
+firmware/hifi-player/*_assets.h linguist-generated=true -diff
+
+# CAD exports
+*.stl  binary
+*.step binary
+*.svg  linguist-generated=true

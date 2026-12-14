@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-Assets for the maroon engraved ("western print") screens: ../west_assets.h
+Assets for the maroon engraved ("western print") screens: firmware/hifi-player/west_assets.h
 
     pip install pillow numpy
     python make_west.py
@@ -19,7 +19,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 HERE = Path(__file__).resolve().parent
-OUT = HERE.parent / "west_assets.h"
+OUT = HERE.parents[1] / "firmware" / "hifi-player" / "west_assets.h"
 FONTS = HERE / "fonts"
 LW, LH = 240, 48
 

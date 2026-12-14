@@ -1,4 +1,4 @@
-// Maroon "engraved print" UI for the Mini MP3 player (2.0" ST7789, 240x320 portrait).
+// Maroon "engraved print" UI for the HiFi Audio Player (2.0" ST7789, 240x320 portrait).
 // Cross-stitch splash, then a dotted maroon sky with cream engraved type, two-tone
 // engraved animal covers and a small landscape strip with a rider. The stick moves a
 // highlight and a press uses it.
@@ -153,7 +153,7 @@ void drawSprite(Band &c, const Sprite &s, int f, int x, int yb, float scale, uin
 uint16_t SKY, SKY_DOT, PAPER, INKC;
 
 void initWest() {
-  SKY = rgb(72, 10, 18);       // stevie's maroon, pushed darker (the IPS panel shows colours lighter)
+  SKY = rgb(72, 10, 18);       // deep maroon, pushed darker (the IPS panel shows colours lighter)
   SKY_DOT = rgb(102, 34, 42);  // the fine dot screen on the sky
   PAPER = rgb(238, 224, 196);  // cream
   INKC = rgb(64, 8, 16);       // ink on the cream
@@ -322,7 +322,7 @@ void textR(Band &c, const GFXfont *f, int rx, int y, const String &s, uint16_t c
 uint16_t RED_A, RED_B, THREAD, THREAD_SOFT;
 
 void initStitch() {
-  RED_A = rgb(72, 10, 18);  // stevie's maroon, darker
+  RED_A = rgb(72, 10, 18);  // deep maroon, darker
   RED_B = rgb(64, 8, 15);  // weave: alternate pixels a shade darker
   THREAD = rgb(238, 224, 196);
   THREAD_SOFT = rgb(190, 150, 140);
@@ -407,7 +407,7 @@ void drawLand(Band &c, uint32_t t) {
     for (int x = 0; x < LAND.w; x++)
       if (maskBit(LAND, x, r)) p[x] = PAPER;
   }
-  // rider: horse from stevie's chart plus a few pixels of cowboy
+  // rider: horse from the pixel chart plus a few pixels of cowboy
   int span = W + 60, x = (int)((t / 70) % span) - 40, y = LAND_Y + 40 - HORSE.h;
   int f = (t / 90) % HORSE.frames;
   for (int sy = 0; sy < HORSE.h; sy++)
@@ -652,7 +652,7 @@ void tick() {
 }
 
 // ---------------- song info ----------------
-// stevie's 7 songs: fixes title/artist/album and picks a cover. A file matches when its
+// The 7 songs on the card: fixes title/artist/album and picks a cover. A file matches when its
 // name or ID3 title contains one of the keys; "#N" matches "track N" / "track_0N" etc.
 struct Meta { const char *keys, *title, *artist, *album, *year; int style; };
 const Meta SONGS[] = {
