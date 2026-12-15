@@ -21,7 +21,10 @@ def body(T, Rc, bevel, blend, Rb):
     b = b.faces(">Z").edges().fillet(Rb)                    # back edge
     return b
 
-def build(T=20.0, Rc=8.0, bevel=1.8, blend=0.8, Rb=3.0, flush=True):
+FRONT_ROUND = 4.0   # stevie Dec 15: softer front edge (was a 1.8 mm 45 deg bevel + 0.8 blends)
+
+
+def build(T=20.0, Rc=8.0, bevel=0.0, blend=FRONT_ROUND, Rb=3.0, flush=True):
     b = body(T, Rc, bevel, blend, Rb)
     # screen: TFT pressed to the top wall; glass 34.5 x 48, 7 mm from the board's top edge
     top_in = L / 2 - 1.5 + 1.0          # TFT tucked 1 mm into the top wall
@@ -71,7 +74,7 @@ if __name__ == "__main__":
     for i, (d, up, li, t) in enumerate(views):
         ax = fig.add_subplot(1, 3, i + 1, facecolor=P.BG)
         ax.imshow(P.render_multi(parts, d, up, px=950, light=li)); ax.set_axis_off(); ax.set_title(t, fontsize=10.5)
-    fig.suptitle("v2 rounder form study: about 61 x 113 x 20 mm, 8 mm corners, soft front bevel, 3 mm back round, "
+    fig.suptitle("v2 rounder form study: about 61 x 113 x 20 mm, 8 mm corners, 4 mm front round, 3 mm back round, "
                  "glass flush with the face", fontsize=12, fontweight="bold")
     fig.subplots_adjust(left=0.01, right=0.99, top=0.9, bottom=0.02, wspace=0.03)
     fig.savefig(out, dpi=120, facecolor=P.BG)
