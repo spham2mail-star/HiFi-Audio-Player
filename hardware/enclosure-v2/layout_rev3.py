@@ -18,8 +18,8 @@ RC = 5.0                            # plan corners (stevie Dec 15: 5 mm to short
 R_BACK = 3.0
 WALL = 1.2
 T = C.Z_BACK                        # depth is set by the MX stack in the key zone (20.7)
-LIP = float(os.environ.get("V2_LIP", 1.2))  # printed lip over the glass borders (stevie Dec 15): glass sits 1.2 under
-                                            # the face (0.4 with the earlier steep edge; deeper = rounder soft cove)
+LIP = float(os.environ.get("V2_LIP", 0.3))  # printed lip over the glass borders (stevie Dec 15): glass sits 0.3 under
+                                            # the face, as close to flush as prints (3 x 0.1 mm layers); shallower = wider case
 ZF = 3.6 + LIP                      # first module layer behind the TFT board
 G = F.top_gap(R_FRONT, glass=F.GLASS_T + LIP)   # board end to outer surface so the round keeps 0.8 mm over it
 PX = 40.8 / 320
