@@ -20,6 +20,7 @@ Depth convention in the key test (mm): z = 0 is the face's outer surface,
 +z goes into the case toward the back lid.
 All sizes come from stevie's caliper sheet (plan doc, v2 measurement sheet).
 """
+import math
 import os
 import cadquery as cq
 
@@ -48,8 +49,9 @@ FACE = 1.2              # face skin
 KEY, KEY_GAP = 15.5, 0.5
 PITCH_K = KEY + KEY_GAP
 CAP_T = 2.0             # pillow cap plate thickness
-CAP_R = 3.0             # cap corner radius (plan view)
-CAP_EDGE = 1.0          # cap top-edge round
+CAP_R = 4.5             # cap corner radius (plan view); was 3.0 (stevie: rounder, Dec 14)
+CAP_EDGE = 1.6          # cap top-edge round, leaves a 0.4 mm straight side; was 1.0
+CAP_DOME = 0.3          # top domes 0.3 mm: centre 0.8 proud, edges 0.5
 PROUD = 0.8             # cap top above the face
 TRAVEL = MX_TO_STEM - MX_TO_TOP   # cap plate stops on the housing top after 3.5 mm (actuation 1.9)
 CAP_CLR = 0.4           # cap to face opening
@@ -194,11 +196,46 @@ def cradle():
     return c
 
 
-def cap(i):
+def _rr_wire(w, rr, z):
+    h = w / 2
+    wire = cq.Wire.makePolygon([cq.Vector(-h, -h, z), cq.Vector(h, -h, z), cq.Vector(h, h, z), cq.Vector(-h, h, z)],
+                               close=True)
+    f = cq.Face.makeFromWires(wire)
+    return f.fillet2D(min(rr, h * 0.999), f.Vertices()).outerWire()
+
+
+def pillow_plate(r, edge, dome):
+    """Cap plate with a spherical dome blending into the edge round (lofted through
+    rounded squares whose corner radius shrinks toward the top)."""
+    h = KEY / 2
+    R = (h ** 2 + dome ** 2) / (2 * dome)
+    rho_t = h - edge
+    for _ in range(5):                       # where the dome meets the edge round, tangent
+        a0 = math.atan(rho_t / R)
+        rho_t = h - edge * (1 - math.sin(a0))
+    z_t = rho_t ** 2 / (2 * R)
+    cz = z_t + edge * math.cos(a0)
+    prof = [(0.8 + (rho_t - 0.8) * k / 14, 0.0) for k in range(15)]
+    prof = [(p, p ** 2 / (2 * R)) for p, _ in prof]
+    for k in range(1, 9):
+        a = a0 + (math.pi / 2 - a0) * k / 8
+        prof.append((h - edge + edge * math.sin(a), cz - edge * math.cos(a)))
+    wires = [_rr_wire(2 * p, max(r * p / h, 0.25), Z_CAP_TOP + dz) for p, dz in prof]
+    top = cq.Solid.makeLoft(wires, False)
+    side = rbox(KEY, KEY, r, Z_CAP_TOP + prof[-1][1], Z_CAP_UNDER).val()
+    return cq.Workplane("XY").add(top.fuse(side).clean())
+
+
+def cap(i, r=None, edge=None, dome=None):
+    r = CAP_R if r is None else r
+    edge = CAP_EDGE if edge is None else edge
+    dome = CAP_DOME if dome is None else dome
     w = STEM_SOCK[i]
     L = STEM_LEN[i]
-    body = rbox(KEY, KEY, CAP_R, Z_CAP_TOP, Z_CAP_UNDER)
-    body = body.faces("<Z").edges().fillet(CAP_EDGE)        # pillow top edge (top = -Z side)
+    if dome > 0:
+        body = pillow_plate(r, edge, dome)
+    else:
+        body = rbox(KEY, KEY, r, Z_CAP_TOP, Z_CAP_UNDER).faces("<Z").edges().fillet(edge)
     boss = (cq.Workplane("XY").workplane(offset=Z_CAP_UNDER).circle(5.5 / 2)
             .extrude(TRAVEL - 0.2))
     boss = boss.faces(">Z").edges().chamfer(0.3)
