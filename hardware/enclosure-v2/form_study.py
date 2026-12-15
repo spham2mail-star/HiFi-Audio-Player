@@ -39,12 +39,17 @@ def length(R):
     return L + top_gap(R) - 0.5
 
 
-def build(T=20.0, Rc=8.0, bevel=0.0, blend=FRONT_ROUND, Rb=3.0, flush=True):
-    Lc = length(blend)
+GLASS_TOP = 7.0     # glass edge to the board's top (non-pin) edge (to confirm; ~6-7)
+LIT_TOP = 12.2      # lit area edge to the board's top edge (v1: lit area 8 mm from the pin edge, 40.8 long)
+
+
+def build(T=20.0, Rc=8.0, bevel=0.0, blend=FRONT_ROUND, Rb=3.0, flush=True, drop=0.0):
+    """drop: extra plastic above the screen (mm). The screen, keys and everything below move down with it."""
+    Lc = length(blend) + drop
     b = body(T, Rc, bevel, blend, Rb, Lc)
-    # screen: TFT pressed to the top wall; glass 34.5 x 48, 7 mm from the board's top edge
-    top_in = Lc / 2 - top_gap(blend)    # TFT tucked into the top wall (rounds > ~2 mm push it down)
-    gy1 = top_in - 7.0; gy0 = gy1 - 48.0
+    # screen: TFT pressed to the top wall; glass 34.5 x 48, GLASS_TOP from the board's top edge
+    top_in = Lc / 2 - top_gap(blend) - drop    # rounds > ~2 mm push the board down
+    gy1 = top_in - GLASS_TOP; gy0 = gy1 - 48.0
     glass = C.box(-34.5 / 2, 34.5 / 2, gy0, gy1, 0, GLASS_T)
     win = C.box(-34.5 / 2 - 0.15, 34.5 / 2 + 0.15, gy0 - 0.15, gy1 + 0.15, -1, 3.0)
     b = b.cut(win)
@@ -75,7 +80,7 @@ def build(T=20.0, Rc=8.0, bevel=0.0, blend=FRONT_ROUND, Rb=3.0, flush=True):
     m = lambda s: s.mirror("YZ")
     return m(b), m(glass), m(caps), m(rocker.union(sw))
 
-if __name__ == "__main__" and (len(sys.argv) < 2 or sys.argv[1] != "compare"):
+if __name__ == "__main__" and (len(sys.argv) < 2 or sys.argv[1] not in ("compare", "forehead")):
     out = sys.argv[1] if len(sys.argv) > 1 else "form-study.png"
     b, glass, caps, side = build()
     PLA, GL, KC = (0.20, 0.205, 0.225), (0.05, 0.06, 0.08), (0.24, 0.245, 0.27)
@@ -92,6 +97,47 @@ if __name__ == "__main__" and (len(sys.argv) < 2 or sys.argv[1] != "compare"):
                  fontsize=12, fontweight="bold")
     fig.subplots_adjust(left=0.01, right=0.99, top=0.9, bottom=0.02, wspace=0.03)
     fig.savefig(out, dpi=120, facecolor=P.BG)
+    print(out)
+
+
+def borders(R, drop=0.0):
+    """(forehead, side) plastic widths around the glass and around the lit area."""
+    g = top_gap(R) + drop
+    return (g + GLASS_TOP, (W - 34.5) / 2), (g + LIT_TOP, (W - 30.6) / 2)
+
+
+def compare_forehead(out, R=6.0, drops=(0.0, 2.0, 3.75)):
+    """Straight-on views: screen off (glass) and on (lit area) for several amounts of extra forehead."""
+    PLA, GL, KC, LIT = (0.20, 0.205, 0.225), (0.05, 0.06, 0.08), (0.24, 0.245, 0.27), (0.20, 0.36, 0.62)
+    n = len(drops)
+    fig = plt.figure(figsize=(5.0 * n, 18.4), facecolor=P.BG)
+    for j, dr in enumerate(drops):
+        b, glass, caps, side = build(blend=R, drop=dr)
+        Lc = length(R) + dr
+        top_in = Lc / 2 - top_gap(R) - dr
+        lit = C.box(-30.6 / 2, 30.6 / 2, top_in - LIT_TOP - 40.8, top_in - LIT_TOP, -0.02, 0.0)
+        (fg, sg), (fl, sl) = borders(R, dr)
+        for i, on in enumerate((False, True)):
+            parts = [(b, PLA, 0.15), (glass, GL, 1.0), (caps, KC, 0.2), (side, KC, 0.2)]
+            if on:
+                parts.append((lit, LIT, 0.1))
+            ax = fig.add_subplot(2, n, i * n + j + 1, facecolor=P.BG)
+            img = P.render_multi(parts, (0.0, 0.0, -1.0), (0, 1, 0), px=900, light=(0.35, 0.55, -0.75))
+            mmpx = Lc / (0.9 * 900)                      # same scale for every option (render fits the length)
+            h, w = img.shape[:2]
+            x0, y0 = (70 - w * mmpx) / 2, 124 - h * mmpx
+            ax.imshow(img, extent=[x0, x0 + w * mmpx, y0 + h * mmpx, y0])
+            ax.set_xlim(0, 70); ax.set_ylim(124, 0); ax.set_aspect("equal"); ax.set_axis_off()
+            if on:
+                ax.set_title(f"screen on: above the picture {fl:.1f} mm, sides {sl:.1f} mm", fontsize=10.5)
+            else:
+                name = "now" if dr == 0 else f"screen {dr:g} mm lower"
+                ax.set_title(f"{name}: 62 x {Lc:.1f} mm\nscreen off: above the glass {fg:.1f} mm, sides {sg:.2f} mm",
+                             fontsize=11.5, fontweight="bold")
+    fig.suptitle(f"v2 forehead vs sides ({R:g} mm front round, all at the same scale). "
+                 "Lowering the screen adds the same amount of length", fontsize=13, y=0.993)
+    fig.subplots_adjust(left=0.01, right=0.99, top=0.945, bottom=0.01, wspace=0.04, hspace=0.1)
+    fig.savefig(out, dpi=100, facecolor=P.BG)
     print(out)
 
 
@@ -133,6 +179,9 @@ def compare(radii, out):
     fig.savefig(out, dpi=110, facecolor=P.BG)
     print(out)
 
+
+if __name__ == "__main__" and len(sys.argv) > 2 and sys.argv[1] == "forehead":
+    compare_forehead(sys.argv[2], drops=[float(d) for d in sys.argv[3:]] or (0.0, 2.0, 3.75))
 
 if __name__ == "__main__" and len(sys.argv) > 2 and sys.argv[1] == "compare":
     compare([float(r) for r in sys.argv[3:]] or [5, 6, 7], sys.argv[2])
