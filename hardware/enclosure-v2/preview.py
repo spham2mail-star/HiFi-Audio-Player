@@ -97,6 +97,64 @@ def render(shape, elev=30, azim=-55, px=900, ss=2, base=(0.30, 0.31, 0.35)):
     return img
 
 
+def _norm(v):
+    v = np.asarray(v, float); return v / np.linalg.norm(v)
+
+def render_multi(parts, d, up, px=1000, ss=2, light=(-0.4, 0.6, -0.7), bg=None):
+    """parts: [(cq shape, rgb base, gloss)] ; d = direction toward the camera."""
+    d = _norm(d); r = _norm(np.cross(up, d)); u = np.cross(d, r)
+    meshes = [(mesh(s), np.array(c), g) for s, c, g in parts]
+    allv = np.vstack([m[0][0] for m in meshes])
+    sx_all, sy_all = allv @ r, allv @ u
+    W = px * ss
+    span = max(sx_all.max() - sx_all.min(), sy_all.max() - sy_all.min())
+    k = W * 0.9 / span
+    cx, cy = (sx_all.max() + sx_all.min()) / 2, (sy_all.max() + sy_all.min()) / 2
+    zbuf = np.full((W, W), -np.inf); nbuf = np.zeros((W, W, 3)); cbuf = np.zeros((W, W, 3)); gbuf = np.zeros((W, W))
+    for (v, t), base, gloss in meshes:
+        X = (v @ r - cx) * k + W / 2; Y = W / 2 - (v @ u - cy) * k; dz = v @ d
+        tri = v[t]; n = np.cross(tri[:, 1] - tri[:, 0], tri[:, 2] - tri[:, 0])
+        n /= np.linalg.norm(n, axis=1, keepdims=True) + 1e-12
+        for i in np.nonzero(n @ d > 1e-6)[0]:
+            a0, a1, a2 = t[i]; xs, ys = X[[a0, a1, a2]], Y[[a0, a1, a2]]
+            x0, x1 = int(max(np.floor(xs.min()), 0)), int(min(np.ceil(xs.max()), W - 1))
+            y0, y1 = int(max(np.floor(ys.min()), 0)), int(min(np.ceil(ys.max()), W - 1))
+            if x1 < x0 or y1 < y0: continue
+            gx, gy = np.meshgrid(np.arange(x0, x1 + 1) + 0.5, np.arange(y0, y1 + 1) + 0.5)
+            den = (ys[1] - ys[2]) * (xs[0] - xs[2]) + (xs[2] - xs[1]) * (ys[0] - ys[2])
+            if abs(den) < 1e-12: continue
+            w0 = ((ys[1] - ys[2]) * (gx - xs[2]) + (xs[2] - xs[1]) * (gy - ys[2])) / den
+            w1 = ((ys[2] - ys[0]) * (gx - xs[2]) + (xs[0] - xs[2]) * (gy - ys[2])) / den
+            w2 = 1 - w0 - w1
+            m = (w0 >= -1e-6) & (w1 >= -1e-6) & (w2 >= -1e-6)
+            if not m.any(): continue
+            z = w0 * dz[a0] + w1 * dz[a1] + w2 * dz[a2]
+            sub = zbuf[y0:y1 + 1, x0:x1 + 1]; m &= z > sub
+            sub[m] = z[m]
+            nbuf[y0:y1 + 1, x0:x1 + 1][m] = n[i]; cbuf[y0:y1 + 1, x0:x1 + 1][m] = base; gbuf[y0:y1 + 1, x0:x1 + 1][m] = gloss
+    hit = np.isfinite(zbuf)
+    L = _norm(light); H = _norm(L + d)
+    lam = np.clip(nbuf @ L, 0, 1); spec = np.clip(nbuf @ H, 0, 1) ** 40
+    rim = np.clip(nbuf @ d, 0, 1)
+    shade = 0.45 + 0.5 * lam + 0.12 * rim ** 4
+    bgc = np.array(matplotlib.colors.to_rgb(bg or BG))
+    img = np.ones((W, W, 3)) * bgc
+    img[hit] = np.clip(cbuf[hit] * shade[hit][:, None] * 1.5 + (gbuf[hit] * spec[hit])[:, None] * 0.9, 0, 1)
+    edge = np.zeros((W, W), bool)
+    for dy_, dx_ in ((0, 1), (1, 0)):
+        h2 = np.roll(np.roll(hit, -dy_, 0), -dx_, 1); n2 = np.roll(np.roll(nbuf, -dy_, 0), -dx_, 1)
+        z2 = np.roll(np.roll(zbuf, -dy_, 0), -dx_, 1)
+        crease = (np.sum(nbuf * n2, axis=2) < 0.8) & hit & h2
+        with np.errstate(invalid="ignore"):
+            jump = hit & h2 & (np.abs(np.where(hit & h2, zbuf - z2, 0)) > 0.3)
+        edge |= (hit ^ h2) | crease | jump
+    img[edge] *= 0.4
+    img = img.reshape(px, ss, px, ss, 3).mean(axis=(1, 3))
+    rows = np.where((np.abs(img - bgc).sum(2) > 0.02).any(1))[0]; cols = np.where((np.abs(img - bgc).sum(2) > 0.02).any(0))[0]
+    pad = 14
+    return img[max(rows[0] - pad, 0):rows[-1] + pad, max(cols[0] - pad, 0):cols[-1] + pad]
+
+
 def draw_part(ax, shape, title, note, **kw):
     img = render(shape, **kw)
     ax.imshow(img, interpolation="lanczos")

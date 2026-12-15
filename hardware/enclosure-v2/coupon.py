@@ -45,7 +45,7 @@ CARD_PAST = 0.5                         # locked card sticks out past the board 
 
 # ---------------- design values ----------------
 WALL = 2.0              # coupon side walls (case: 1.5 face, 2.0 where the lid rails run)
-FACE = 1.2              # face skin
+FACE = 0.8              # face skin (stevie Dec 15: thinner front panel; was 1.2)
 KEY, KEY_GAP = 15.5, 0.5
 PITCH_K = KEY + KEY_GAP
 CAP_T = 2.0             # pillow cap plate thickness
