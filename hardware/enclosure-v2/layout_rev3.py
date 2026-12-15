@@ -364,7 +364,8 @@ def screen_detail(out):
                          (0.25, 0.2, -1.0), (0, 1, 0), px=1000, light=(0.35, 0.55, -0.75))
     ax.imshow(img[: int(img.shape[0] * 0.55)]); ax.set_axis_off()
     ax.set_title(f"screen on: window {WIN[1] - WIN[0]:.1f} x {WIN[3] - WIN[2]:.1f} mm, rounded edge and corners,\n"
-                 f"{WIN_TOP:.1f} mm of face above it and beside it", fontsize=11)
+                 f"face: {WIN_TOP:.1f} mm above it, {SIDE:.1f} mm beside it, {WIN_TO_KEYS:.1f} mm to the keys",
+                 fontsize=11)
     # section across the window's edge (front view x; model is mirrored so cut at -x)
     ax = fig.add_subplot(gs[1], facecolor=P.BG)
     yc = (WIN[2] + WIN[3]) / 2
