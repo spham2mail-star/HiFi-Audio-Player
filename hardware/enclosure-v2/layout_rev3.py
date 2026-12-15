@@ -14,7 +14,7 @@ import preview as P
 
 # ---- shell
 R_FRONT = 5.0                       # front edge round (5 keeps the width lowest of the 5/6/7 options)
-RC = 8.0                            # plan corners
+RC = 5.0                            # plan corners (stevie Dec 15: 5 mm to shorten the case, was 8)
 R_BACK = 3.0
 WALL = 1.2
 T = C.Z_BACK                        # depth is set by the MX stack in the key zone (20.7)
