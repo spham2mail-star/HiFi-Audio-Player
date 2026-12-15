@@ -3,7 +3,7 @@
 Coordinates: front view, x to the right, y up, origin at the case centre; z = depth from the face (0) to the back.
   python layout_rev3.py packing.png render.png
 """
-import sys, math
+import os, sys, math
 import cadquery as cq
 import matplotlib; matplotlib.use("Agg")
 import matplotlib.pyplot as plt
@@ -82,7 +82,14 @@ WIN_IN = 0.4
 WIN_W = 40.8 - UI_STRIP_PX * PX - 2 * WIN_IN
 WIN_H = 30.6 - 2 * WIN_IN
 SIDE = WC / 2 - WIN_W / 2                         # face border beside the window
-FOREHEAD = SIDE - 1.95 - WIN_IN                   # glass top placed so the window's top border = side border
+# Screen height on the face. "low" (stevie Dec 15): as close to the keys as the Up key allows: the TFT board's
+# bottom edge keeps 0.8 mm of plastic to the Up key opening (glass sits 1.25 inside the board edge).
+# "balanced": window's top border = side border.
+SCREEN_POS = os.environ.get("V2_SCREEN", "low")
+BOARD_TO_KEY = 0.8
+FOREHEAD_BAL = SIDE - 1.95 - WIN_IN
+FOREHEAD_LOW = WALL + S - (BOARD_TO_KEY + 1.25) - 34.5
+FOREHEAD = FOREHEAD_LOW if SCREEN_POS == "low" else FOREHEAD_BAL
 GLASS_TOP_Y = LC / 2 - FOREHEAD
 BOARD = (BX - 30.5, BX + 30.5, GLASS_TOP_Y + 1.25, GLASS_TOP_Y + 1.25 - 37.0)
 GLASS = (GX0, GX0 + 48.0, GLASS_TOP_Y - 34.5, GLASS_TOP_Y)
@@ -256,13 +263,29 @@ def packing(out):
 
 
 # ---------------------------------------------------------------- 3D exterior
-def window_cutter():
-    """Window through the lip: picture size at the glass, widening 45 deg to the face (soft edge)."""
+LIP_ROUND = 1.5     # stevie Dec 15: rounded, smooth lip edge; the round spreads 1.5 mm across the face
+WIN_R = 1.5         # window corner radius at the glass (grows to WIN_R + LIP_ROUND at the face)
+
+
+def window_cutter(n=8):
+    """Window through the lip with a rounded edge: a quarter ellipse (LIP_ROUND across, LIP deep) that is tangent
+    to the face and meets the glass at the window edge, so the face rolls smoothly down onto the glass."""
     cx, cy = (WIN[0] + WIN[1]) / 2, (WIN[2] + WIN[3]) / 2
     w, h = WIN[1] - WIN[0], WIN[3] - WIN[2]
-    flare = (cq.Workplane("XY").workplane(offset=0.0).center(cx, cy).rect(w + 2 * LIP, h + 2 * LIP)
-             .workplane(offset=LIP + 0.01).rect(w, h).loft())
-    return flare.union(C.box(WIN[0] - LIP, WIN[1] + LIP, WIN[2] - LIP, WIN[3] + LIP, -1.0, 0.001))
+    secs = []
+    for k in range(n + 1):
+        th = (math.pi / 2) * k / n                        # 0 at the glass, 90 deg at the face
+        d = LIP_ROUND * (1 - math.cos(th))
+        z = LIP * (1 - math.sin(th))
+        z = min(z, LIP + 0.01) if k else LIP + 0.01
+        sk = cq.Sketch().rect(w + 2 * d, h + 2 * d).vertices().fillet(WIN_R + d)
+        secs.append(sk.moved(cq.Location(cq.Vector(cx, cy, z))))
+    secs = secs[::-1]                                     # face first
+    flare = cq.Workplane("XY").placeSketch(*secs).loft()
+    d = LIP_ROUND
+    top = (cq.Workplane("XY").workplane(offset=-1.0).center(cx, cy)
+           .sketch().rect(w + 2 * d, h + 2 * d).vertices().fillet(WIN_R + d).finalize().extrude(1.0001))
+    return flare.union(top)
 
 
 def build():
@@ -340,7 +363,7 @@ def screen_detail(out):
     img = P.render_multi([(b, PLA, .15), (g, GL, 1), (caps, KC, .2), (side, KC, .2), (lit, LT, .1)],
                          (0.25, 0.2, -1.0), (0, 1, 0), px=1000, light=(0.35, 0.55, -0.75))
     ax.imshow(img[: int(img.shape[0] * 0.55)]); ax.set_axis_off()
-    ax.set_title(f"screen on: window {WIN[1] - WIN[0]:.1f} x {WIN[3] - WIN[2]:.1f} mm, "
+    ax.set_title(f"screen on: window {WIN[1] - WIN[0]:.1f} x {WIN[3] - WIN[2]:.1f} mm, rounded edge and corners,\n"
                  f"{WIN_TOP:.1f} mm of face above it and beside it", fontsize=11)
     # section across the window's edge (front view x; model is mirrored so cut at -x)
     ax = fig.add_subplot(gs[1], facecolor=P.BG)
@@ -352,19 +375,22 @@ def screen_detail(out):
     ax.add_patch(Rectangle((BOARD[0], LIP + F.GLASS_T), 61.0, 1.6, fc="#4f7fbf", ec="none", zorder=2))
     ax.add_patch(Rectangle((CONTENT[0], LIP), CONTENT[1] - CONTENT[0], 0.15, fc="#4a7fd0", zorder=3))
     ax.add_patch(Rectangle((CONTENT[1], LIP), LIT[1] - CONTENT[1], 0.15, fc="#7a1f1f", zorder=3))
-    ax.set_xlim(WIN[1] - 3.5, GLASS[1] + 3.0); ax.set_ylim(4.3, -2.6); ax.set_aspect("equal")
+    ax.set_xlim(WIN[1] - 1.8, WIN[1] + 5.6); ax.set_ylim(2.9, -1.6); ax.set_aspect("equal")
     ann = dict(fontsize=8.5, color="#222", arrowprops=dict(arrowstyle="-", lw=0.6, color="#555"))
-    ax.annotate("picture shows\nthrough the window", (WIN[1] - 1.5, LIP + 0.08), (WIN[1] - 2.2, -1.7), ha="center", **ann)
-    ax.annotate(f"printed lip {LIP} mm,\n45 deg edge", (WIN[1] + 1.5, LIP / 2), (WIN[1] + 1.2, -1.9), ha="center", **ann)
-    ax.annotate(f"UI black strip, {UI_STRIP_PX} px (red)", ((CONTENT[1] + LIT[1]) / 2, LIP + 0.15),
-                ((CONTENT[1] + LIT[1]) / 2 + 1.6, -0.75), ha="center", **ann)
-    ax.annotate("glass border\n(2.0 mm)", ((LIT[1] + GLASS[1]) / 2, LIP + 0.5), (GLASS[1] + 1.2, -1.7),
+    ax.annotate("picture shows\nthrough the window", (WIN[1] - 0.9, LIP + 0.08), (WIN[1] - 0.9, -1.05), ha="center",
+                **ann)
+    ax.annotate(f"printed lip {LIP} mm,\n{LIP_ROUND} mm rounded edge", (WIN[1] + 0.9, 0.2), (WIN[1] + 1.4, -1.05),
                 ha="center", **ann)
-    ax.text(WIN[1] + 3.0, LIP + F.GLASS_T + 0.8, "TFT board", fontsize=8.5, color="white", va="center")
-    ax.text(WIN[1] + 3.0, LIP + 1.0, "glass", fontsize=8.5, color="white", va="center")
+    ax.annotate(f"UI black strip\n{UI_STRIP_PX} px (red)", ((CONTENT[1] + LIT[1]) / 2 + 0.6, LIP + 0.15),
+                ((CONTENT[1] + LIT[1]) / 2 + 1.6, -1.05), ha="center", **ann)
+    ax.annotate("glass border\n2.0 mm", (LIT[1] + 0.7, LIP + 0.6), (LIT[1] + 1.2, 1.25), ha="center",
+                fontsize=8.5, color="white", arrowprops=dict(arrowstyle="-", lw=0.6, color="#aaa"))
+    ax.text(WIN[1] + 0.2, LIP + F.GLASS_T + 0.3, "TFT board", fontsize=8.5, color="white", va="center")
+    ax.text(WIN[1] + 0.2, LIP + 1.0, "glass", fontsize=8.5, color="white", va="center")
     ax.tick_params(labelsize=7); ax.set_xlabel("mm from the centre line", fontsize=8)
-    ax.set_title("section through the window's side edge (face at the top)", fontsize=11)
-    fig.suptitle("Covered screen borders: UI strip + thin printed lip", fontsize=13.5, fontweight="bold")
+    ax.set_title("section through the window's side edge (face at the top, true scale)", fontsize=11)
+    fig.suptitle("Covered screen borders: UI strip + thin printed lip with a rounded edge", fontsize=13.5,
+                 fontweight="bold")
     fig.subplots_adjust(left=0.01, right=0.99, top=0.86, bottom=0.08)
     fig.savefig(out, dpi=110, facecolor=P.BG)
     print(out)
