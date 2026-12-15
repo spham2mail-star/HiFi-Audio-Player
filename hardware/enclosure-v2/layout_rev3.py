@@ -13,7 +13,7 @@ import form_study as F
 import preview as P
 
 # ---- shell
-R_FRONT = 5.0                       # front edge round (5 keeps the width lowest of the 5/6/7 options)
+R_FRONT = 4.9                       # front edge round (~5; a hair under the 5 mm plan corners so the corners mesh cleanly)
 RC = 5.0                            # plan corners (stevie Dec 15: 5 mm to shorten the case, was 8)
 R_BACK = 3.0
 WALL = 1.2
@@ -25,7 +25,11 @@ G = F.top_gap(R_FRONT, glass=F.GLASS_T + LIP)   # board end to outer surface so 
 PX = 40.8 / 320
 # lit area to glass edge: 5.2 at the non-pin end, 2.0 at the pin end -> UI keeps the difference black (25 px)
 UI_STRIP_PX = round(((F.LIT_TOP - F.GLASS_TOP) - (F.GLASS_TOP + 48.0 - F.LIT_TOP - 40.8)) / PX)
-BX = -(F.LIT_TOP + (40.8 - UI_STRIP_PX * PX) / 2 - 30.5)  # board shift that centres the picture window
+# TFT pin end LEFT (front view): its pads then sit in the free strip beside the MT3608, so the 8 wires can leave
+# the TFT back straight away (with the pins right they were under the ESP32, 0.25 mm behind the TFT). Dec 15.
+TFT_PINS = os.environ.get("V2_TFT_PINS", "left")
+_bx = -(F.LIT_TOP + (40.8 - UI_STRIP_PX * PX) / 2 - 30.5)
+BX = -_bx if TFT_PINS == "left" else _bx        # board shift that centres the picture window
 CLR = 0.4                           # part to inner wall
 COLS = 34.0 + 28.0 + 0.4            # battery + ESP32 side by side, 0.4 between
 WC = max(2 * (30.5 + abs(BX) + G),  # 61 mm TFT board runs across the case
@@ -62,11 +66,11 @@ TP_X1 = XR - 4.9
 TP_X = (TP_X1 - 18.0, TP_X1)
 SD_X = (ESP[0], ESP[0] + 23.5)
 PARTS = {
-    "dac": (*DAC_X, 2.0, 19.0, ZF, ZF + 7.0, "#7b4fa0", "PCM5102 DAC\n31 x 17, jack up"),
+    "dac": (*DAC_X, 1.4, 18.4, ZF, ZF + 7.0, "#7b4fa0", "PCM5102 DAC\n31 x 17, jack up"),
     "mt": (BAT[1] - 30.0, BAT[1], 19.5, 36.5, ZF, ZF + 6.0, "#c0392b", "MT3608\n30 x 17"),
     "esp": (*ESP, D_TOP, D_TOP + 51.5, ZF, ZF + 6.1, "#4d4d4d", "ESP32 DevKit\n28 x 51.5\nUSB end down"),
-    "tp": (*TP_X, 1.0, 29.0, ZF + 6.3, ZF + 10.3, "#2f7d4f", "TP4056\n18 x 28\nUSB-C up"),
-    "sd": (*SD_X, 0.5, 42.5, ZF + 10.5, ZF + 13.5, "#2c6fa8", "HW-125 microSD\n23.5 x 42\nslot up"),
+    "tp": (*TP_X, 0.0, 28.0, ZF + 6.3, ZF + 10.3, "#2f7d4f", "TP4056\n18 x 28\nUSB-C up"),
+    "sd": (*SD_X, 0.3, 42.3, ZF + 10.5, ZF + 13.5, "#2c6fa8", "HW-125 microSD\n23.5 x 42\nslot up"),
     "bat": (*BAT, D_TOP, D_TOP + 51.0, ZF + 7.3, ZF + 13.3, "#d9a400", "Battery 603450\n34 x 51"),
 }
 JACK = (DAC_X[0] + 6.0, ZF + 4.5)                 # x, z: jack 6 mm from the DAC end away from the header
@@ -77,8 +81,12 @@ SDSL = ((SD_X[0] + SD_X[1]) / 2, ZF + 12.5)       # card centre (HW-125 offset s
 # Lit area sits 5.2 mm from the glass edge at the non-pin end and 2.0 at the pin end. The UI keeps a black strip
 # on the pin side (STRIP px) so the picture has the same 5.2 mm border both sides; the printed lip then covers
 # the glass borders with a window just inside the picture (WIN_IN per side hides tolerances).
-GX0 = BX - 30.5 + F.GLASS_TOP                    # glass left edge (non-pin end left, front view)
-LX0 = BX - 30.5 + F.LIT_TOP
+if TFT_PINS == "left":                           # glass / lit area left edges, front view
+    GX0 = BX - 30.5 + (61.0 - F.GLASS_TOP - 48.0)
+    LX0 = BX - 30.5 + (61.0 - F.LIT_TOP - 40.8)
+else:
+    GX0 = BX - 30.5 + F.GLASS_TOP
+    LX0 = BX - 30.5 + F.LIT_TOP
 WIN_IN = 0.4
 WIN_W = 40.8 - UI_STRIP_PX * PX - 2 * WIN_IN
 WIN_H = 30.6 - 2 * WIN_IN
@@ -95,7 +103,8 @@ GLASS_TOP_Y = LC / 2 - FOREHEAD
 BOARD = (BX - 30.5, BX + 30.5, GLASS_TOP_Y + 1.25, GLASS_TOP_Y + 1.25 - 37.0)
 GLASS = (GX0, GX0 + 48.0, GLASS_TOP_Y - 34.5, GLASS_TOP_Y)
 LIT = (LX0, LX0 + 40.8, GLASS_TOP_Y - 34.5 + 1.95, GLASS_TOP_Y - 1.95)
-CONTENT = (LX0, LX0 + 40.8 - UI_STRIP_PX * PX, LIT[2], LIT[3])
+CONTENT = ((LX0 + UI_STRIP_PX * PX, LX0 + 40.8) if TFT_PINS == "left" else (LX0, LX0 + 40.8 - UI_STRIP_PX * PX)) \
+    + (LIT[2], LIT[3])
 WIN = (CONTENT[0] + WIN_IN, CONTENT[1] - WIN_IN, LIT[2] + WIN_IN, LIT[3] - WIN_IN)
 UP_Y = yd(S) - 0.4 - C.KEY / 2
 KEY_C = [(0, UP_Y), (-16, UP_Y - 16), (0, UP_Y - 16), (16, UP_Y - 16), (0, UP_Y - 32)]

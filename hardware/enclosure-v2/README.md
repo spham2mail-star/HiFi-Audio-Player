@@ -46,3 +46,44 @@ doesn't flare: the lids, caps and cradle are fit parts.
 ## Still to confirm
 
 - `SD_SOCK_Y`: how far the card centre sits from the HW-125's centre line (set to 0).
+
+# Full case (`chassis.py`, layout rev 3)
+
+Landscape screen, 65.9 x 105.0 x 20.7 mm. Regenerate with `python chassis.py --all`
+(fit check + export to `exports/case/`) and `python case_preview.py case-views.png
+case-parts.png case-sections.png`. STLs are mirrored to real handedness and already
+rotated for printing.
+
+| Print | Qty | Orientation (as exported) | Notes |
+| --- | --- | --- | --- |
+| `front_shell` | 1 | Face down | 0.16 mm layers, 0.1 mm for the first 3 (screen lip). No supports. Sand the window cove lightly. |
+| `back_lid` | 1 | Outer face down | Slides in from the bottom and clicks. |
+| `switch_plate` | 1 | Plate down | 5 MX pockets, snaps into 4 clips in the shell. |
+| `keycap` | 5 | Top up | 0.12 mm layers, tree supports under the stem boss. |
+| `rocker` | 1 | On its side | Volume rocker, left wall. |
+| `switch_cover` | 1 | On its side | Slide-switch cover, right wall. |
+| `sd_support` | 1 | End wall down | Holds the HW-125's free end. |
+| `sd_strut` | 1 | On its side | Carries the card-push load to the switch plate. |
+
+Cura: 3 walls, ~15% gyroid, Initial Layer Horizontal Expansion -0.1 mm.
+
+## Assembly order
+
+1. Slide switch (pins trimmed to ~2 mm) into its fins, then press the cover on.
+2. Rocker bar in from inside, then the tactile strip down its rails.
+3. TFT face down into the frame (crush ribs hold the board).
+4. ESP32, tilted in right edge first.
+5. DAC (jack up into the top wall), then MT3608.
+6. Battery, slid left under the rim.
+7. TP4056, slid up into the USB-C opening.
+8. HW-125, slid up into its rails; then `sd_support` under its free end.
+9. Switch plate with switches, snapped into the clips; caps on.
+10. `sd_strut`, then the lid from the bottom until it clicks.
+
+Tape the battery against the DAC/MT3608 so the lid doesn't drag wires.
+
+## Report back
+
+Lip/glass/board fit, keys in the opening, plate snap, lid slide + click, USB-C,
+headphone plug, SD click-in/out, rocker clicks, slide-switch cover, and how each board
+seats (loose / tight / won't go in).
