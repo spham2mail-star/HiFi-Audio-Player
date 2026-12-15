@@ -18,11 +18,19 @@ RC = 8.0                            # plan corners
 R_BACK = 3.0
 WALL = 1.2
 T = C.Z_BACK                        # depth is set by the MX stack in the key zone (20.7)
-G = F.top_gap(R_FRONT)              # board end to outer surface so the round keeps 0.8 mm over it
-WC = 61.0 + 2 * G                   # 61 mm TFT board runs across the case
+LIP = 0.4                           # printed lip over the glass borders (stevie Dec 15): glass sits 0.4 under the face
+ZF = 3.6 + LIP                      # first module layer behind the TFT board
+G = F.top_gap(R_FRONT, glass=F.GLASS_T + LIP)   # board end to outer surface so the round keeps 0.8 mm over it
+PX = 40.8 / 320
+# lit area to glass edge: 5.2 at the non-pin end, 2.0 at the pin end -> UI keeps the difference black (25 px)
+UI_STRIP_PX = round(((F.LIT_TOP - F.GLASS_TOP) - (F.GLASS_TOP + 48.0 - F.LIT_TOP - 40.8)) / PX)
+BX = -(F.LIT_TOP + (40.8 - UI_STRIP_PX * PX) / 2 - 30.5)  # board shift that centres the picture window
+CLR = 0.4                           # part to inner wall
+COLS = 34.0 + 28.0 + 0.4            # battery + ESP32 side by side, 0.4 between
+WC = max(2 * (30.5 + abs(BX) + G),  # 61 mm TFT board runs across the case
+         COLS + 2 * CLR + 2 * WALL)
 W_IN = WC - 2 * WALL
 R_IN = RC - WALL
-CLR = 0.4                           # part to inner wall
 
 
 def corner_inset(a):
@@ -53,23 +61,34 @@ TP_X1 = XR - 4.9
 TP_X = (TP_X1 - 18.0, TP_X1)
 SD_X = (ESP[0], ESP[0] + 23.5)
 PARTS = {
-    "dac": (*DAC_X, 2.0, 19.0, 3.6, 10.6, "#7b4fa0", "PCM5102 DAC\n31 x 17, jack up"),
-    "mt": (BAT[1] - 30.0, BAT[1], 19.5, 36.5, 3.6, 9.6, "#c0392b", "MT3608\n30 x 17"),
-    "esp": (*ESP, D_TOP, D_TOP + 51.5, 3.6, 9.7, "#4d4d4d", "ESP32 DevKit\n28 x 51.5\nUSB end down"),
-    "tp": (*TP_X, 1.0, 29.0, 9.9, 13.9, "#2f7d4f", "TP4056\n18 x 28\nUSB-C up"),
-    "sd": (*SD_X, 0.5, 42.5, 14.1, 17.1, "#2c6fa8", "HW-125 microSD\n23.5 x 42\nslot up"),
-    "bat": (*BAT, D_TOP, D_TOP + 51.0, 10.9, 16.9, "#d9a400", "Battery 603450\n34 x 51"),
+    "dac": (*DAC_X, 2.0, 19.0, ZF, ZF + 7.0, "#7b4fa0", "PCM5102 DAC\n31 x 17, jack up"),
+    "mt": (BAT[1] - 30.0, BAT[1], 19.5, 36.5, ZF, ZF + 6.0, "#c0392b", "MT3608\n30 x 17"),
+    "esp": (*ESP, D_TOP, D_TOP + 51.5, ZF, ZF + 6.1, "#4d4d4d", "ESP32 DevKit\n28 x 51.5\nUSB end down"),
+    "tp": (*TP_X, 1.0, 29.0, ZF + 6.3, ZF + 10.3, "#2f7d4f", "TP4056\n18 x 28\nUSB-C up"),
+    "sd": (*SD_X, 0.5, 42.5, ZF + 10.5, ZF + 13.5, "#2c6fa8", "HW-125 microSD\n23.5 x 42\nslot up"),
+    "bat": (*BAT, D_TOP, D_TOP + 51.0, ZF + 7.3, ZF + 13.3, "#d9a400", "Battery 603450\n34 x 51"),
 }
-JACK = (DAC_X[0] + 6.0, 8.1)                      # x, z: jack 6 mm from the DAC end away from the header
-USBC = ((TP_X[0] + TP_X[1]) / 2, 12.4)
-SDSL = ((SD_X[0] + SD_X[1]) / 2, 16.1)            # card centre (HW-125 offset still to confirm)
+JACK = (DAC_X[0] + 6.0, ZF + 4.5)                 # x, z: jack 6 mm from the DAC end away from the header
+USBC = ((TP_X[0] + TP_X[1]) / 2, ZF + 8.8)
+SDSL = ((SD_X[0] + SD_X[1]) / 2, ZF + 12.5)       # card centre (HW-125 offset still to confirm)
 
 # ---- face
-FOREHEAD = 9.5                                    # outer top to glass top (about the side borders)
+# Lit area sits 5.2 mm from the glass edge at the non-pin end and 2.0 at the pin end. The UI keeps a black strip
+# on the pin side (STRIP px) so the picture has the same 5.2 mm border both sides; the printed lip then covers
+# the glass borders with a window just inside the picture (WIN_IN per side hides tolerances).
+GX0 = BX - 30.5 + F.GLASS_TOP                    # glass left edge (non-pin end left, front view)
+LX0 = BX - 30.5 + F.LIT_TOP
+WIN_IN = 0.4
+WIN_W = 40.8 - UI_STRIP_PX * PX - 2 * WIN_IN
+WIN_H = 30.6 - 2 * WIN_IN
+SIDE = WC / 2 - WIN_W / 2                         # face border beside the window
+FOREHEAD = SIDE - 1.95 - WIN_IN                   # glass top placed so the window's top border = side border
 GLASS_TOP_Y = LC / 2 - FOREHEAD
-BOARD = (-30.5, 30.5, GLASS_TOP_Y + 1.25, GLASS_TOP_Y + 1.25 - 37.0)
-GLASS = (-30.5 + F.GLASS_TOP, -30.5 + F.GLASS_TOP + 48.0, GLASS_TOP_Y - 34.5, GLASS_TOP_Y)  # non-pin end left
-LIT = (-30.5 + F.LIT_TOP, -30.5 + F.LIT_TOP + 40.8, GLASS_TOP_Y - 34.5 + 1.95, GLASS_TOP_Y - 1.95)
+BOARD = (BX - 30.5, BX + 30.5, GLASS_TOP_Y + 1.25, GLASS_TOP_Y + 1.25 - 37.0)
+GLASS = (GX0, GX0 + 48.0, GLASS_TOP_Y - 34.5, GLASS_TOP_Y)
+LIT = (LX0, LX0 + 40.8, GLASS_TOP_Y - 34.5 + 1.95, GLASS_TOP_Y - 1.95)
+CONTENT = (LX0, LX0 + 40.8 - UI_STRIP_PX * PX, LIT[2], LIT[3])
+WIN = (CONTENT[0] + WIN_IN, CONTENT[1] - WIN_IN, LIT[2] + WIN_IN, LIT[3] - WIN_IN)
 UP_Y = yd(S) - 0.4 - C.KEY / 2
 KEY_C = [(0, UP_Y), (-16, UP_Y - 16), (0, UP_Y - 16), (16, UP_Y - 16), (0, UP_Y - 32)]
 ROCKER_Y = UP_Y - 16                              # volume rocker beside the Left key
@@ -77,9 +96,15 @@ SWITCH_Y = UP_Y - 16                              # slide switch beside the Righ
 CHIN = GLASS[2] - yd(S)
 
 
+WIN_TOP = LC / 2 - WIN[3]
+WIN_TO_KEYS = WIN[2] - yd(S)
+
+
 def summary():
-    sides = (WC / 2 + GLASS[0], WC / 2 - GLASS[1])
-    return dict(W=WC, L=LC, T=T, forehead=FOREHEAD, sides=sides, chin=CHIN, S=S, d_top=D_TOP)
+    sides = (WC / 2 + WIN[0], WC / 2 - WIN[1])
+    return dict(W=WC, L=LC, T=T, window=(round(WIN[1] - WIN[0], 2), round(WIN[3] - WIN[2], 2)), win_top=WIN_TOP,
+                win_sides=sides, win_to_keys=WIN_TO_KEYS, glass_to_keys=CHIN, ui_strip_px=UI_STRIP_PX,
+                picture_px=(320 - UI_STRIP_PX, 240), S=S, d_top=D_TOP)
 
 
 # ---------------------------------------------------------------- drawing
@@ -135,9 +160,10 @@ def packing(out):
     # 1 face
     ax = axs[0]; outline(ax)
     rect(ax, BOARD[0], BOARD[1], BOARD[2], BOARD[3], "#6c8ebf", alpha=0.55)
-    rect(ax, GLASS[0], GLASS[1], GLASS[2], GLASS[3], "#2b2b2b")
-    rect(ax, LIT[0], LIT[1], LIT[2], LIT[3], "#9ecae1", "2.0\" TFT, landscape\npicture 40.8 x 30.6", tc="black")
-    ax.text(28.5, (BOARD[2] + BOARD[3]) / 2, "pins", rotation=90, ha="center", va="center", fontsize=6.5)
+    rect(ax, GLASS[0], GLASS[1], GLASS[2], GLASS[3], "#2b2b2b", alpha=0.35)
+    rect(ax, WIN[0], WIN[1], WIN[2], WIN[3], "#9ecae1",
+         f"window {WIN[1] - WIN[0]:.1f} x {WIN[3] - WIN[2]:.1f}\n(lip covers the glass borders)", tc="black")
+    ax.text(BOARD[1] - 2, (BOARD[2] + BOARD[3]) / 2, "pins", rotation=90, ha="center", va="center", fontsize=6.5)
     for (x, y), t in zip(KEY_C, ["Up", "Left", "Sel", "Right", "Down"]):
         ax.add_patch(FancyBboxPatch((x - C.KEY / 2, y - C.KEY / 2), C.KEY, C.KEY,
                                     boxstyle=f"round,pad=0,rounding_size={C.CAP_R}", fc="#777", ec="black", lw=0.7))
@@ -148,13 +174,15 @@ def packing(out):
     ax.text(0, -LC / 2 - 4, f"{WC:.1f} mm", ha="center", va="top", fontsize=8)
     ax.annotate("", (WC / 2 + 9, -LC / 2), (WC / 2 + 9, LC / 2), arrowprops=dict(arrowstyle="<->", lw=0.8))
     ax.text(WC / 2 + 10, -10, f"{LC:.1f} mm", rotation=90, va="center", fontsize=8)
-    ax.text(0, LC / 2 + 5, f"above the glass {FOREHEAD:.1f}, sides {s['sides'][0]:.1f} / {s['sides'][1]:.1f}, "
-            f"screen to keys {CHIN:.1f}", ha="center", fontsize=7.2)
+    ax.text(0, LC / 2 + 5, f"around the window: top {WIN_TOP:.1f}, sides {s['win_sides'][0]:.1f} / "
+            f"{s['win_sides'][1]:.1f}, to keys {WIN_TO_KEYS:.1f}", ha="center", fontsize=7.2)
     ax.set_title("1. Face: screen sideways, keys as before", fontsize=11, fontweight="bold")
     # 2 front layer
     ax = axs[1]; outline(ax); switches(ax)
     for k in ("dac", "mt", "esp"):
         part(ax, k)
+    ax.set_title(f"2. Front layer, behind the screen\n(z {ZF:.1f} to {PARTS['dac'][5]:.1f} mm)", fontsize=11,
+                 fontweight="bold")
     x0, x1 = PARTS["esp"][0], PARTS["esp"][1]
     rect(ax, (x0 + x1) / 2 - 4.5, (x0 + x1) / 2 + 4.5, yd(PARTS["esp"][3]), yd(PARTS["esp"][3] + 2.0), "#999",
          z=3)
@@ -163,19 +191,20 @@ def packing(out):
                 arrowprops=dict(arrowstyle="-", lw=0.6))
     port_mark(ax, JACK[0], 6.6, "headphones")
     ax.text(-15, yd(47), "free: wires", ha="center", fontsize=7, color="#555")
-    ax.set_title("2. Front layer, behind the screen\n(z 3.6 to 10.6 mm)", fontsize=11, fontweight="bold")
     # 3 back layers
     ax = axs[2]; outline(ax); switches(ax)
     part(ax, "bat")
     part(ax, "sd", text="")
     x0, x1, d0, d1 = PARTS["sd"][:4]
-    ax.text((x0 + x1) / 2, yd(36), "HW-125 microSD\n23.5 x 42, slot up\n(back, z 14.1-17.1)", ha="center",
+    ax.text((x0 + x1) / 2, yd(36), f"HW-125 microSD\n23.5 x 42, slot up\n(back, z {PARTS['sd'][4]:.1f}-"
+            f"{PARTS['sd'][5]:.1f})", ha="center",
             va="center", fontsize=7, color="white", zorder=5)
-    part(ax, "tp", alpha=0.85, text="TP4056\n18 x 28\nUSB-C up\n(z 9.9-13.9,\nin front of SD)", z=4)
+    part(ax, "tp", alpha=0.85, text=f"TP4056\n18 x 28\nUSB-C up\n(z {PARTS['tp'][4]:.1f}-{PARTS['tp'][5]:.1f},"
+         "\nin front of SD)", z=4)
     port_mark(ax, USBC[0] + 2.5, 9.0, "charge (upper)\n+ microSD (lower)", dy=9)
     ax.text(-14.5, yd(53.5), "protection board end", ha="center", fontsize=6.5)
-    ax.set_title("3. Back layers (z 9.9 to 17.1 mm)\nbattery left; TP4056 over HW-125 right", fontsize=11,
-                 fontweight="bold")
+    ax.set_title(f"3. Back layers (z {PARTS['tp'][4]:.1f} to {PARTS['sd'][5]:.1f} mm)\n"
+                 "battery left; TP4056 over HW-125 right", fontsize=11, fontweight="bold")
     # 4 top edge + depth stacks
     ax = axs[3]; ax.set_aspect("equal"); ax.axis("off")
     ax.add_patch(FancyBboxPatch((-WC / 2, 0), WC, T, boxstyle=f"round,pad=0,rounding_size={R_BACK}", fc="#f4f4f4",
@@ -191,12 +220,16 @@ def packing(out):
             fontweight="bold")
     # depth stacks
     y0 = T + 12
-    cols = [("left column", [("TFT", 0, 3.35, "#6c8ebf"), ("DAC / MT3608", 3.6, 10.6, "#7b4fa0"),
-                             ("battery", 10.9, 16.9, "#d9a400"), ("wires", 16.9, 19.5, "#eeeeee"),
-                             ("lid", 19.5, T, "#555")]),
-            ("right column", [("TFT", 0, 3.35, "#6c8ebf"), ("ESP32", 3.6, 9.7, "#4d4d4d"),
-                              ("TP4056", 9.9, 13.9, "#2f7d4f"), ("HW-125", 14.1, 17.1, "#2c6fa8"),
-                              ("wires", 17.1, 19.5, "#eeeeee"), ("lid", 19.5, T, "#555")]),
+    P_ = PARTS
+    cols = [("left column", [("lip", 0, LIP, "#33353b"), ("TFT", LIP, LIP + 3.35, "#6c8ebf"),
+                             ("DAC / MT3608", ZF, P_["dac"][5], "#7b4fa0"),
+                             ("battery", P_["bat"][4], P_["bat"][5], "#d9a400"),
+                             ("wires", P_["bat"][5], 19.5, "#eeeeee"), ("lid", 19.5, T, "#555")]),
+            ("right column", [("lip", 0, LIP, "#33353b"), ("TFT", LIP, LIP + 3.35, "#6c8ebf"),
+                              ("ESP32", ZF, P_["esp"][5], "#4d4d4d"),
+                              ("TP4056", P_["tp"][4], P_["tp"][5], "#2f7d4f"),
+                              ("HW-125", P_["sd"][4], P_["sd"][5], "#2c6fa8"),
+                              ("wires", P_["sd"][5], 19.5, "#eeeeee"), ("lid", 19.5, T, "#555")]),
             ("key zone", [("cap", -0.8, 1.2, "#777"), ("MX switch", 4.7, 16.2, "#bbbbbb"),
                           ("cradle", 16.2, 17.4, "#3a3a44"), ("wires", 17.4, 19.5, "#eeeeee"),
                           ("lid", 19.5, T, "#555")])]
@@ -223,11 +256,21 @@ def packing(out):
 
 
 # ---------------------------------------------------------------- 3D exterior
+def window_cutter():
+    """Window through the lip: picture size at the glass, widening 45 deg to the face (soft edge)."""
+    cx, cy = (WIN[0] + WIN[1]) / 2, (WIN[2] + WIN[3]) / 2
+    w, h = WIN[1] - WIN[0], WIN[3] - WIN[2]
+    flare = (cq.Workplane("XY").workplane(offset=0.0).center(cx, cy).rect(w + 2 * LIP, h + 2 * LIP)
+             .workplane(offset=LIP + 0.01).rect(w, h).loft())
+    return flare.union(C.box(WIN[0] - LIP, WIN[1] + LIP, WIN[2] - LIP, WIN[3] + LIP, -1.0, 0.001))
+
+
 def build():
     b = F.body(T, RC, 0.0, R_FRONT, R_BACK, LC, WC)
-    g = C.box(GLASS[0], GLASS[1], GLASS[2], GLASS[3], 0, F.GLASS_T)
-    b = b.cut(C.box(GLASS[0] - 0.15, GLASS[1] + 0.15, GLASS[2] - 0.15, GLASS[3] + 0.15, -1, 3.0))
-    lit = C.box(LIT[0], LIT[1], LIT[2], LIT[3], -0.02, 0.0)
+    g = C.box(GLASS[0], GLASS[1], GLASS[2], GLASS[3], LIP, LIP + F.GLASS_T)
+    b = b.cut(C.box(GLASS[0] - 0.15, GLASS[1] + 0.15, GLASS[2] - 0.15, GLASS[3] + 0.15, LIP, 3.0 + LIP))
+    b = b.cut(window_cutter())
+    lit = C.box(CONTENT[0], CONTENT[1], CONTENT[2], CONTENT[3], LIP - 0.02, LIP)
     caps = None
     for (x, y) in KEY_C:
         b = b.cut(C.rbox(C.KEY + 2 * C.CAP_CLR, C.KEY + 2 * C.CAP_CLR, C.CAP_R + C.CAP_CLR, -1, 3, x, y))
@@ -287,8 +330,50 @@ def render(out):
     print(out)
 
 
+def screen_detail(out):
+    """Close-up of the covered screen: face view (screen on) and a section through the window's side edge."""
+    PLA, GL, KC, LT = (0.20, 0.205, 0.225), (0.05, 0.06, 0.08), (0.24, 0.245, 0.27), (0.20, 0.36, 0.62)
+    b, g, caps, side, lit = build()
+    fig = plt.figure(figsize=(16, 6.4), facecolor=P.BG)
+    gs = fig.add_gridspec(1, 2, width_ratios=[1, 1.25], wspace=0.08)
+    ax = fig.add_subplot(gs[0], facecolor=P.BG)
+    img = P.render_multi([(b, PLA, .15), (g, GL, 1), (caps, KC, .2), (side, KC, .2), (lit, LT, .1)],
+                         (0.25, 0.2, -1.0), (0, 1, 0), px=1000, light=(0.35, 0.55, -0.75))
+    ax.imshow(img[: int(img.shape[0] * 0.55)]); ax.set_axis_off()
+    ax.set_title(f"screen on: window {WIN[1] - WIN[0]:.1f} x {WIN[3] - WIN[2]:.1f} mm, "
+                 f"{WIN_TOP:.1f} mm of face above it and beside it", fontsize=11)
+    # section across the window's edge (front view x; model is mirrored so cut at -x)
+    ax = fig.add_subplot(gs[1], facecolor=P.BG)
+    yc = (WIN[2] + WIN[3]) / 2
+    org, nrm, XZ = (0, yc, 0), (0, 1, 0), (0, 2)
+    flip = lambda polys: [p * [-1, 1] for p in polys]
+    P.fill(ax, flip(P.section(b, org, nrm, XZ)), "#33353b", z=2)
+    P.fill(ax, flip(P.section(g, org, nrm, XZ)), "#0d0f14", z=2)
+    ax.add_patch(Rectangle((BOARD[0], LIP + F.GLASS_T), 61.0, 1.6, fc="#4f7fbf", ec="none", zorder=2))
+    ax.add_patch(Rectangle((CONTENT[0], LIP), CONTENT[1] - CONTENT[0], 0.15, fc="#4a7fd0", zorder=3))
+    ax.add_patch(Rectangle((CONTENT[1], LIP), LIT[1] - CONTENT[1], 0.15, fc="#7a1f1f", zorder=3))
+    ax.set_xlim(WIN[1] - 3.5, GLASS[1] + 3.0); ax.set_ylim(4.3, -2.6); ax.set_aspect("equal")
+    ann = dict(fontsize=8.5, color="#222", arrowprops=dict(arrowstyle="-", lw=0.6, color="#555"))
+    ax.annotate("picture shows\nthrough the window", (WIN[1] - 1.5, LIP + 0.08), (WIN[1] - 2.2, -1.7), ha="center", **ann)
+    ax.annotate(f"printed lip {LIP} mm,\n45 deg edge", (WIN[1] + 1.5, LIP / 2), (WIN[1] + 1.2, -1.9), ha="center", **ann)
+    ax.annotate(f"UI black strip, {UI_STRIP_PX} px (red)", ((CONTENT[1] + LIT[1]) / 2, LIP + 0.15),
+                ((CONTENT[1] + LIT[1]) / 2 + 1.6, -0.75), ha="center", **ann)
+    ax.annotate("glass border\n(2.0 mm)", ((LIT[1] + GLASS[1]) / 2, LIP + 0.5), (GLASS[1] + 1.2, -1.7),
+                ha="center", **ann)
+    ax.text(WIN[1] + 3.0, LIP + F.GLASS_T + 0.8, "TFT board", fontsize=8.5, color="white", va="center")
+    ax.text(WIN[1] + 3.0, LIP + 1.0, "glass", fontsize=8.5, color="white", va="center")
+    ax.tick_params(labelsize=7); ax.set_xlabel("mm from the centre line", fontsize=8)
+    ax.set_title("section through the window's side edge (face at the top)", fontsize=11)
+    fig.suptitle("Covered screen borders: UI strip + thin printed lip", fontsize=13.5, fontweight="bold")
+    fig.subplots_adjust(left=0.01, right=0.99, top=0.86, bottom=0.08)
+    fig.savefig(out, dpi=110, facecolor=P.BG)
+    print(out)
+
+
 if __name__ == "__main__":
     print(summary())
     packing(sys.argv[1] if len(sys.argv) > 1 else "layout-rev3.png")
     if len(sys.argv) > 2:
         render(sys.argv[2])
+    if len(sys.argv) > 3:
+        screen_detail(sys.argv[3])
