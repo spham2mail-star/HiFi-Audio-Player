@@ -310,7 +310,8 @@ def port_cut():
     sx, sz = L.SDSL
     sx += C.SD_SOCK_Y
     sd = box(sx - C.SLOT_W / 2, sx + C.SLOT_W / 2, YI - 0.5, YO + 1, sz - C.SLOT_T / 2, sz + C.SLOT_T / 2)
-    return jack.union(usb).union(sd).union(sd_dish(sx, sz))
+    # dish kept above the USB-C opening (TP4056 sits right in front of the HW-125, so the two openings stack)
+    return jack.union(usb).union(sd).union(sd_dish(sx, sz + 0.4, wz=3.0))
 
 
 def sd_dish(x, z, wx=12.0, wz=5.0, d=0.8, n=7):
