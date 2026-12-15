@@ -296,7 +296,17 @@ def board_keep():
     for xa, xb in ((sx0, sx0 + 1.6), (sx1 - 1.6, sx1)):
         out = out.union(box(xa, xb, L.yd(sd0), YI + 0.01, sz0, sz0 + 1.0))
     # TP4056: left rail (its right edge shares the HW-125 rail)
-    out = out.union(box(tx0 - 0.6, tx0 - 0.05, YI - 8.0, YI + 0.01, P["tp"][4], P["tp"][4] + 3.0))
+    out = out.union(box(tx0 - 0.6, tx0 - 0.05, YI - 14.0, YI + 0.01, P["tp"][4], P["tp"][4] + 3.0))
+    # DAC slot: the column fin guides its right edge; a left rail hangs from the top wall, and two stop tabs
+    # behind its inner edge (in the gap before the MT3608) take the headphone-plug push.
+    dx0, dx1 = P["dac"][0], P["dac"][1]
+    dz0 = P["dac"][4]
+    d_in = L.yd(P["dac"][3])                    # DAC inner edge
+    m_top = L.yd(P["mt"][2])                    # MT3608 top edge
+    ys0, ys1 = m_top + 0.1, d_in - 0.05
+    out = out.union(box(dx0 - 1.2, dx0 - 0.08, ys0, YI + 0.01, Z_BOARD_B + 0.1, dz0 + 3.0))
+    out = out.union(box(dx0 - 1.2, dx0 + 2.5, ys0, ys1, Z_BOARD_B + 0.1, dz0 + 2.0))
+    out = out.union(box(dx1 - 2.2, FIN_X[0] + 0.01, ys0, ys1, Z_BOARD_B + 0.1, dz0 + 2.0))
     return out
 
 

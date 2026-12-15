@@ -73,7 +73,7 @@ Cura: 3 walls, ~15% gyroid, Initial Layer Horizontal Expansion -0.1 mm.
 2. Rocker bar in from inside, then the tactile strip down its rails.
 3. TFT face down into the frame (crush ribs hold the board).
 4. ESP32, tilted in right edge first.
-5. DAC (jack up into the top wall), then MT3608.
+5. DAC: drop it in, slide it up so the jack enters its hole and the board sits between the left rail and the fin, behind the two stop tabs; then MT3608.
 6. Battery, slid left under the rim.
 7. TP4056, slid up into the USB-C opening.
 8. HW-125, slid up into its rails; then `sd_support` under its free end.
