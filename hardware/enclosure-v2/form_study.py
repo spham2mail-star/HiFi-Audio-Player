@@ -10,7 +10,7 @@ import preview as P
 
 W, L = 62.0, 113.5
 
-def body(T, Rc, bevel, blend, Rb):
+def body(T, Rc, bevel, blend, Rb, L=L):
     b = (cq.Workplane("XY").rect(W, L).extrude(T).edges("|Z").fillet(Rc))
     if bevel > 0:
         b = b.faces("<Z").edges().chamfer(bevel)            # front face is z=0
@@ -21,15 +21,31 @@ def body(T, Rc, bevel, blend, Rb):
     b = b.faces(">Z").edges().fillet(Rb)                    # back edge
     return b
 
+GLASS_T = 1.75      # board front to glass top (stevie, Dec 15)
 FRONT_ROUND = 4.0   # stevie Dec 15: softer front edge (was a 1.8 mm 45 deg bevel + 0.8 blends)
+MIN_WALL = 0.8
+
+
+def top_gap(R, glass=GLASS_T, wall=MIN_WALL):
+    """Inset of the TFT board's top edge from the outer top surface so its front corner (glass depth)
+    keeps `wall` of plastic under a front round of radius R. 0.5 = the flat-wall pocket of layout rev 2."""
+    if R <= glass:
+        return 0.5
+    return max(0.5, R - math.sqrt(max((R - wall) ** 2 - (R - glass) ** 2, 0.0)))
+
+
+def length(R):
+    """Case length: layout rev 2 (113.5 with the board 0.5 from the top) plus what the front round needs."""
+    return L + top_gap(R) - 0.5
 
 
 def build(T=20.0, Rc=8.0, bevel=0.0, blend=FRONT_ROUND, Rb=3.0, flush=True):
-    b = body(T, Rc, bevel, blend, Rb)
+    Lc = length(blend)
+    b = body(T, Rc, bevel, blend, Rb, Lc)
     # screen: TFT pressed to the top wall; glass 34.5 x 48, 7 mm from the board's top edge
-    top_in = L / 2 - 1.5 + 1.0          # TFT tucked 1 mm into the top wall
+    top_in = Lc / 2 - top_gap(blend)    # TFT tucked into the top wall (rounds > ~2 mm push it down)
     gy1 = top_in - 7.0; gy0 = gy1 - 48.0
-    glass = C.box(-34.5 / 2, 34.5 / 2, gy0, gy1, 0, 2.0)
+    glass = C.box(-34.5 / 2, 34.5 / 2, gy0, gy1, 0, GLASS_T)
     win = C.box(-34.5 / 2 - 0.15, 34.5 / 2 + 0.15, gy0 - 0.15, gy1 + 0.15, -1, 3.0)
     b = b.cut(win)
     # D-pad cross opening + caps
@@ -52,17 +68,14 @@ def build(T=20.0, Rc=8.0, bevel=0.0, blend=FRONT_ROUND, Rb=3.0, flush=True):
     sw = (cq.Workplane("YZ", origin=(W / 2 - 1.5, top_in - 20, rz)).rect(8, 4).extrude(2.1)
           .edges("|X").fillet(1.5))
     b = b.cut(cq.Workplane("YZ", origin=(W / 2 - 2, top_in - 20, rz)).rect(8.4, 4.4).extrude(3))
-    for x, w, h in ((-14.5, 9.0, 3.4), (20.5, 6.6, 6.6), (18.2 - 30, 12.0, 1.6)):
-        pass
-    z_mid = T * 0.5
-    b = b.cut(cq.Workplane("XZ", origin=(-15.5, L / 2 + 1, 7.5)).rect(9.0, 3.4).extrude(4).edges("|Y").fillet(1.2))  # USB-C
-    b = b.cut(cq.Workplane("XZ", origin=(20.5, L / 2 + 1, 9.0)).circle(3.3).extrude(4))                             # jack
-    b = b.cut(cq.Workplane("XZ", origin=(18.2, L / 2 + 1, 15.8)).rect(11.6, 1.5).extrude(4))                        # SD
+    b = b.cut(cq.Workplane("XZ", origin=(-15.5, Lc / 2 + 1, 7.5)).rect(9.0, 3.4).extrude(4).edges("|Y").fillet(1.2))  # USB-C
+    b = b.cut(cq.Workplane("XZ", origin=(20.5, Lc / 2 + 1, 9.0)).circle(3.3).extrude(4))                             # jack
+    b = b.cut(cq.Workplane("XZ", origin=(18.2, Lc / 2 + 1, 15.8)).rect(11.6, 1.5).extrude(4))                        # SD
     # built in "seen from the front" x; the face looks down -z, so mirror to put +x on the viewer's right
     m = lambda s: s.mirror("YZ")
     return m(b), m(glass), m(caps), m(rocker.union(sw))
 
-if __name__ == "__main__":
+if __name__ == "__main__" and (len(sys.argv) < 2 or sys.argv[1] != "compare"):
     out = sys.argv[1] if len(sys.argv) > 1 else "form-study.png"
     b, glass, caps, side = build()
     PLA, GL, KC = (0.20, 0.205, 0.225), (0.05, 0.06, 0.08), (0.24, 0.245, 0.27)
@@ -74,8 +87,52 @@ if __name__ == "__main__":
     for i, (d, up, li, t) in enumerate(views):
         ax = fig.add_subplot(1, 3, i + 1, facecolor=P.BG)
         ax.imshow(P.render_multi(parts, d, up, px=950, light=li)); ax.set_axis_off(); ax.set_title(t, fontsize=10.5)
-    fig.suptitle("v2 rounder form study: about 61 x 113 x 20 mm, 8 mm corners, 4 mm front round, 3 mm back round, "
-                 "glass flush with the face", fontsize=12, fontweight="bold")
+    fig.suptitle(f"v2 rounder form study: about 62 x {length(FRONT_ROUND):.1f} x 20 mm, 8 mm corners, "
+                 f"{FRONT_ROUND:g} mm front round, 3 mm back round, glass flush with the face",
+                 fontsize=12, fontweight="bold")
     fig.subplots_adjust(left=0.01, right=0.99, top=0.9, bottom=0.02, wspace=0.03)
     fig.savefig(out, dpi=120, facecolor=P.BG)
     print(out)
+
+
+def compare(radii, out):
+    """Side-by-side front-round options at the length each one needs, with profile sections at x = 0."""
+    PLA, GL, KC = (0.20, 0.205, 0.225), (0.05, 0.06, 0.08), (0.24, 0.245, 0.27)
+    view = ((0.45, 0.35, -1.0), (0, 1, 0), (0.4, 0.6, -0.7))
+    n = len(radii)
+    fig = plt.figure(figsize=(5.6 * n, 11.6), facecolor=P.BG)
+    gs = fig.add_gridspec(2, 2 * n, height_ratios=[2.6, 0.75], hspace=0.1, wspace=0.16)
+    for j, R in enumerate(radii):
+        b, glass, caps, side = build(blend=R)
+        Lc, g = length(R), top_gap(R)
+        top_in = Lc / 2 - g
+        ax = fig.add_subplot(gs[0, 2 * j:2 * j + 2], facecolor=P.BG)
+        ax.imshow(P.render_multi([(b, PLA, 0.15), (glass, GL, 1.0), (caps, KC, 0.2), (side, KC, 0.2)],
+                                 *view[:2], px=900, light=view[2])); ax.set_axis_off()
+        ax.set_title(f"{R:g} mm front round\n61.9 x {Lc:.1f} x 20 mm  (+{Lc - L:.1f} long)", fontsize=12.5,
+                     fontweight="bold")
+        org, nrm, YZ = (0, 0, 0), (1, 0, 0), (1, 2)
+        sec_b, sec_g, sec_c = P.section(b, org, nrm, YZ), P.section(glass, org, nrm, YZ), P.section(caps, org, nrm, YZ)
+        # top end: TFT board corner under the round; bottom end: Down key over the round
+        drop = R - math.sqrt(R * R - (R - 2.0) ** 2) if R > 2.0 else 0.0
+        panels = [(-Lc / 2 - 1.0, -Lc / 2 + 10.5, f"bottom: face drops {drop:.1f} mm\nunder the Down key's edge"),
+                  (Lc / 2 - 10.5, Lc / 2 + 1.0, f"top: TFT board corner\nkeeps {MIN_WALL} mm of wall")]
+        for r, (y0, y1, t) in enumerate(panels):
+            a = fig.add_subplot(gs[1, 2 * j + r], facecolor=P.BG)
+            P.fill(a, sec_b, "#33353b", z=1)
+            P.fill(a, sec_c, "#7d8492", z=3)
+            P.fill(a, sec_g, "#0d0f14", z=3)
+            a.add_patch(plt.Rectangle((top_in - 61, GLASS_T), 61, 1.6, fc="#4f7fbf", ec="none", zorder=4))
+            a.axhline(0, color="#b33", lw=0.5, ls=(0, (3, 3)), zorder=0)
+            a.set_xlim(y0, y1); a.set_ylim(8.5, -2.0); a.set_aspect("equal")
+            a.set_title(t, fontsize=9.5); a.tick_params(labelsize=6.5)
+            a.set_yticks([0, 4, 8])
+    fig.suptitle("v2 front-round options: 8 mm corners, 3 mm back round, glass flush (1.75 mm). "
+                 "Sections at the centre line: blue = TFT board, red dashes = face", fontsize=12.5)
+    fig.subplots_adjust(left=0.02, right=0.99, top=0.92, bottom=0.03)
+    fig.savefig(out, dpi=110, facecolor=P.BG)
+    print(out)
+
+
+if __name__ == "__main__" and len(sys.argv) > 2 and sys.argv[1] == "compare":
+    compare([float(r) for r in sys.argv[3:]] or [5, 6, 7], sys.argv[2])
