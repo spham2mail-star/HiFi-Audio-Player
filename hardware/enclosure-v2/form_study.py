@@ -10,8 +10,8 @@ import preview as P
 
 W, L = 62.0, 113.5
 
-def body(T, Rc, bevel, blend, Rb, L=L):
-    b = (cq.Workplane("XY").rect(W, L).extrude(T).edges("|Z").fillet(Rc))
+def body(T, Rc, bevel, blend, Rb, L=L, Wd=W):
+    b = (cq.Workplane("XY").rect(Wd, L).extrude(T).edges("|Z").fillet(Rc))
     if bevel > 0:
         b = b.faces("<Z").edges().chamfer(bevel)            # front face is z=0
         if blend > 0:
@@ -98,6 +98,40 @@ if __name__ == "__main__" and (len(sys.argv) < 2 or sys.argv[1] not in ("compare
     fig.subplots_adjust(left=0.01, right=0.99, top=0.9, bottom=0.02, wspace=0.03)
     fig.savefig(out, dpi=120, facecolor=P.BG)
     print(out)
+
+
+def build_landscape(R=6.0, forehead=9.5, chin=None, Lc=None, T=20.0, Rc=8.0, Rb=3.0):
+    """Screen turned sideways (iPod-style). The 61 mm board now runs across the case, so the width is set by
+    the board plus what the front round needs at both ends. Give chin (screen to Up key) or the case length."""
+    g = top_gap(R)
+    Wc = 61.0 + 2 * g
+    dpad = 0.4 + 3 * C.KEY + 2 * 0.5 + 0.4 + 1.6        # Up opening top to case bottom
+    if Lc is None:
+        Lc = forehead + 34.5 + chin + dpad
+    b = body(T, Rc, 0.0, R, Rb, Lc, Wc)
+    gy1 = Lc / 2 - forehead; gy0 = gy1 - 34.5
+    gx1 = 30.5 - GLASS_TOP; gx0 = gx1 - 48.0              # board centred; non-pin end at +x
+    glass = C.box(gx0, gx1, gy0, gy1, 0, GLASS_T)
+    b = b.cut(C.box(gx0 - 0.15, gx1 + 0.15, gy0 - 0.15, gy1 + 0.15, -1, 3.0))
+    lx1 = 30.5 - LIT_TOP
+    lit = C.box(lx1 - 40.8, lx1, gy0 + 1.95, gy0 + 1.95 + 30.6, -0.02, 0.0)
+    up_y = -Lc / 2 + 1.6 + 0.4 + C.KEY / 2 + 32
+    centres = [(0, up_y), (-16, up_y - 16), (0, up_y - 16), (16, up_y - 16), (0, up_y - 32)]
+    caps = None
+    for (x, y) in centres:
+        b = b.cut(C.rbox(C.KEY + 2 * C.CAP_CLR, C.KEY + 2 * C.CAP_CLR, C.CAP_R + C.CAP_CLR, -1, 3, x, y))
+        c = C.pillow_plate(C.CAP_R, C.CAP_EDGE, C.CAP_DOME).translate((x, y, 0))
+        caps = c if caps is None else caps.union(c)
+    rz, ry = T * 0.42, Lc / 2 - 29
+    rocker = (cq.Workplane("YZ", origin=(-Wc / 2 - 0.8, ry, rz)).rect(24, 6).extrude(2.3).edges("|X").fillet(2.0))
+    b = b.cut(cq.Workplane("YZ", origin=(-Wc / 2 - 1, ry, rz)).rect(24.4, 6.4).extrude(3))
+    sw = (cq.Workplane("YZ", origin=(Wc / 2 - 1.5, ry + 6, rz)).rect(8, 4).extrude(2.1).edges("|X").fillet(1.5))
+    b = b.cut(cq.Workplane("YZ", origin=(Wc / 2 - 2, ry + 6, rz)).rect(8.4, 4.4).extrude(3))
+    b = b.cut(cq.Workplane("XZ", origin=(-15.5, Lc / 2 + 1, 7.5)).rect(9.0, 3.4).extrude(4).edges("|Y").fillet(1.2))
+    b = b.cut(cq.Workplane("XZ", origin=(20.5, Lc / 2 + 1, 9.0)).circle(3.3).extrude(4))
+    b = b.cut(cq.Workplane("XZ", origin=(18.2, Lc / 2 + 1, 15.8)).rect(11.6, 1.5).extrude(4))
+    m = lambda s: s.mirror("YZ")
+    return m(b), m(glass), m(caps), m(rocker.union(sw)), m(lit), Wc, Lc
 
 
 def borders(R, drop=0.0):
